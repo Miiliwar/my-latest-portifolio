@@ -355,14 +355,14 @@ async function presignedPutUrl(key) {
 
 router.post('/uploads/:kind', requireOwner, requireSameOrigin, parseUploadBody, async (request, response) => {
   const kind = request.params.kind;
-  if (!['portrait', 'cv'].includes(kind)) return jsonFailure(response, 400, 'upload_kind_invalid');
+  if (!['portrait', 'cv', 'project'].includes(kind)) return jsonFailure(response, 400, 'upload_kind_invalid');
   const contentType = request.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
   const body = request.body;
   if (!Buffer.isBuffer(body) || body.length === 0) return jsonFailure(response, 400, 'upload_missing');
-  if (kind === 'portrait') {
-    if (!IMAGE_TYPES.has(contentType)) return jsonFailure(response, 415, 'portrait_type_invalid');
-    if (body.length > MAX_PORTRAIT_BYTES) return jsonFailure(response, 413, 'portrait_too_large');
-    if (!isImageBytes(contentType, body)) return jsonFailure(response, 415, 'portrait_content_invalid');
+  if (kind === 'portrait' || kind === 'project') {
+    if (!IMAGE_TYPES.has(contentType)) return jsonFailure(response, 415, `${kind}_type_invalid`);
+    if (body.length > MAX_PORTRAIT_BYTES) return jsonFailure(response, 413, `${kind}_too_large`);
+    if (!isImageBytes(contentType, body)) return jsonFailure(response, 415, `${kind}_content_invalid`);
   } else {
     if (contentType !== 'application/pdf') return jsonFailure(response, 415, 'cv_type_invalid');
     if (body.length > MAX_CV_BYTES) return jsonFailure(response, 413, 'cv_too_large');

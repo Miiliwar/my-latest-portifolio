@@ -239,6 +239,44 @@ function Experience() {
   </section>;
 }
 
+function getProjectPreviewSrc(project) {
+  if (!project) return '';
+  if (project.imageUrl) return project.imageUrl;
+  if (project.imageKey) return `/manus-storage/${project.imageKey}`;
+  if (project.demo) return `/api/project-preview?url=${encodeURIComponent(project.demo)}`;
+  return '';
+}
+
+function ProjectCoverVisual({ project, indexLabel, categoryLabel, isDialog = false }) {
+  const previewSrc = getProjectPreviewSrc(project);
+  const [loadedSrc, setLoadedSrc] = useState('');
+  const [failedSrc, setFailedSrc] = useState('');
+
+  useEffect(() => {
+    setLoadedSrc('');
+    setFailedSrc('');
+  }, [previewSrc]);
+
+  const showImage = Boolean(previewSrc) && failedSrc !== previewSrc;
+  const isLoaded = showImage && loadedSrc === previewSrc;
+
+  return <>
+    {showImage && <img
+      className={`project-cover-image${isLoaded ? ' is-loaded' : ''}`}
+      src={previewSrc}
+      alt={`${project.name} preview`}
+      loading={isDialog ? 'eager' : 'lazy'}
+      onLoad={() => setLoadedSrc(previewSrc)}
+      onError={() => setFailedSrc(previewSrc)}
+    />}
+    <span className="cover-index">{indexLabel}</span>
+    <span className="cover-kind">{categoryLabel}</span>
+    <span className="cover-mark">{project.mark}</span>
+    <span className="cover-orbit" />
+    {!isDialog && <span className="cover-corner"><ArrowIcon diagonal /></span>}
+  </>;
+}
+
 function ProjectDialog({ project, onClose, total = 7 }) {
   const { language, t } = useLanguage();
   const dialogRef = useRef(null);
@@ -249,9 +287,12 @@ function ProjectDialog({ project, onClose, total = 7 }) {
   const closeOnBackdrop = (event) => { if (event.target === dialogRef.current) handleClose(); };
   if (!project) return null;
   const title = language === 'en' ? project.description || t.projects.descriptions[project.id] || '' : t.projects.descriptions[project.id] || project.description || '';
+  const hasPreview = Boolean(getProjectPreviewSrc(project));
   return <dialog ref={dialogRef} className="project-dialog" onClose={onClose} onClick={closeOnBackdrop}>
     <div className="dialog-top"><span className="eyebrow"><span className="eyebrow-dot" />{t.projects.details}</span><button type="button" className="icon-button" aria-label={t.projects.close} onClick={handleClose}>×</button></div>
-    <div className={`project-cover project-cover--${project.tone} project-cover--dialog`}><span className="cover-index">{project.number} / {String(total).padStart(2, '0')}</span><span className="cover-kind">{t.projects.filters[project.category]}</span><span className="cover-mark">{project.mark}</span><span className="cover-orbit" /></div>
+    <div className={`project-cover project-cover--${project.tone} project-cover--dialog${hasPreview ? ' has-preview' : ''}`}>
+      <ProjectCoverVisual project={project} indexLabel={`${project.number} / ${String(total).padStart(2, '0')}`} categoryLabel={t.projects.filters[project.category]} isDialog />
+    </div>
     <h2>{project.name}</h2><p className="dialog-description">{title}</p>
     <h3 className="dialog-label">{t.projects.technologies}</h3><div className="skill-tags dialog-tags">{project.tags.map((tag) => <span className="skill-tag" key={tag}>{tag}</span>)}</div>
     {project.demo ? <a className="button button--primary dialog-action" href={project.demo} target="_blank" rel="noreferrer">{t.projects.open}<ArrowIcon diagonal /></a> : <p className="dialog-no-demo">{t.projects.noDemo}</p>}
@@ -268,8 +309,8 @@ function Projects({ projectsData }) {
     <div className="projects-heading"><Reveal><SectionHeading eyebrow={t.projects.eyebrow} title={t.projects.title} intro={t.projects.intro} /></Reveal><Reveal delay={80}><span className="project-total"><strong>{String(projectsData.length).padStart(2, '0')}</strong><small>{t.projects.eyebrow}</small></span></Reveal></div>
     <div className="project-filters" role="group" aria-label={t.projects.title}>{filters.map((key) => <button key={key} type="button" className={filter === key ? 'is-active' : ''} aria-pressed={filter === key} onClick={() => setFilter(key)}>{t.projects.filters[key]}</button>)}</div>
     <div className="project-grid">{visibleProjects.map((project, index) => <Reveal key={project.id} delay={(index % 3) * 70}><article className="project-card">
-      <button className={`project-cover project-cover--${project.tone}`} type="button" onClick={() => setSelectedProject(project)} aria-label={`${t.common.viewDetails}: ${project.name}`}>
-        <span className="cover-index">{project.number || String(index + 1).padStart(2, '0')} / {String(projectsData.length).padStart(2, '0')}</span><span className="cover-kind">{t.projects.filters[project.category]}</span><span className="cover-mark">{project.mark}</span><span className="cover-orbit" /><span className="cover-corner"><ArrowIcon diagonal /></span>
+      <button className={`project-cover project-cover--${project.tone}${getProjectPreviewSrc(project) ? ' has-preview' : ''}`} type="button" onClick={() => setSelectedProject(project)} aria-label={`${t.common.viewDetails}: ${project.name}`}>
+        <ProjectCoverVisual project={project} indexLabel={`${project.number || String(index + 1).padStart(2, '0')} / ${String(projectsData.length).padStart(2, '0')}`} categoryLabel={t.projects.filters[project.category]} />
       </button>
       <div className="project-card-content"><div className="project-title-line"><h3>{project.name}</h3><span className={`project-status project-status--${project.status}`}>{project.status === 'live' ? t.projects.live : project.status === 'development' ? t.projects.development : t.projects.concept}</span></div>
         <p>{language === 'en' ? project.description || t.projects.descriptions[project.id] || '' : t.projects.descriptions[project.id] || project.description || ''}</p><div className="project-tags">{project.tags.slice(0, 4).map((tag) => <span key={tag}>{tag}</span>)}</div>
@@ -453,10 +494,33 @@ function FloatingChat({ openRequest = 0, initialQuestion = '' }) {
   </>;
 }
 
+function setMetaTag(selector, attrName, attrValue, content) {
+  let tag = document.querySelector(selector);
+  if (!tag) {
+    tag = document.createElement('meta');
+    tag.setAttribute(attrName, attrValue);
+    document.head.appendChild(tag);
+  }
+  tag.setAttribute('content', content);
+}
+
+function setCanonicalUrl(href) {
+  let link = document.querySelector('link[rel="canonical"]');
+  if (!link) {
+    link = document.createElement('link');
+    link.setAttribute('rel', 'canonical');
+    document.head.appendChild(link);
+  }
+  link.setAttribute('href', href);
+}
+
 function EmbedChat() {
   const params = new URLSearchParams(window.location.search);
   const title = params.get('title')?.trim().slice(0, 60) || 'Ask Miili AI';
-  useEffect(() => { document.title = `${title} — Million Wariso`; }, [title]);
+  useEffect(() => {
+    document.title = `${title} — Million Wariso`;
+    setMetaTag('meta[name="robots"]', 'name', 'robots', 'noindex, follow');
+  }, [title]);
   return <main className="embed-shell"><ChatPanel title={title} embed autoFocusInput /></main>;
 }
 
@@ -480,10 +544,70 @@ function PortfolioApp() {
     return () => { current = false; };
   }, []);
   useEffect(() => {
-    document.title = `Million Wariso — ${language === 'en' ? 'Full-Stack Developer' : t.hero.role}`;
-    const description = document.querySelector('meta[name="description"]');
-    if (description) description.content = `${t.hero.role}. ${t.hero.description}`;
-  }, [language, t]);
+    const pageTitle = `Million Wariso — ${language === 'en' ? 'Full-Stack Developer & AI Engineer' : t.hero.role}`;
+    const pageDescription = `${t.hero.role}. ${t.hero.description}`;
+    const origin = window.location.origin;
+    const canonicalUrl = `${origin}/`;
+    document.title = pageTitle;
+    setCanonicalUrl(canonicalUrl);
+    setMetaTag('meta[name="description"]', 'name', 'description', pageDescription);
+    setMetaTag('meta[property="og:title"]', 'property', 'og:title', pageTitle);
+    setMetaTag('meta[property="og:description"]', 'property', 'og:description', pageDescription);
+    setMetaTag('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
+    setMetaTag('meta[property="og:image"]', 'property', 'og:image', `${origin}/social-card.png`);
+    setMetaTag('meta[name="twitter:title"]', 'name', 'twitter:title', pageTitle);
+    setMetaTag('meta[name="twitter:description"]', 'name', 'twitter:description', pageDescription);
+    setMetaTag('meta[name="twitter:image"]', 'name', 'twitter:image', `${origin}/social-card.png`);
+
+    const jsonLdNode = document.getElementById('portfolio-jsonld');
+    if (jsonLdNode) {
+      const schema = {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'Person',
+            '@id': `${canonicalUrl}#million-wariso`,
+            name: 'Million Wariso',
+            alternateName: ['MW', 'Miiliwar'],
+            url: canonicalUrl,
+            jobTitle: t.hero.role,
+            description: `${t.about.p1} ${t.about.p2}`.trim(),
+            image: `${origin}${getEffectiveHeroPortraitUrl(content.portraitUrl)}`,
+            nationality: { '@type': 'Country', name: 'Ethiopia' },
+            alumniOf: [
+              { '@type': 'CollegeOrUniversity', name: 'Haramaya University' },
+              { '@type': 'EducationalOrganization', name: 'Evangadi Tech' },
+            ],
+            knowsAbout: content.skills.flatMap((group) => group.items || []).slice(0, 30),
+            sameAs: socialLinks.map((item) => item.href),
+          },
+          {
+            '@type': 'ProfilePage',
+            name: pageTitle,
+            url: canonicalUrl,
+            mainEntity: { '@id': `${canonicalUrl}#million-wariso` },
+            inLanguage: language,
+          },
+          {
+            '@type': 'ItemList',
+            name: 'Selected Projects by Million Wariso',
+            itemListElement: content.projects.map((project, index) => ({
+              '@type': 'ListItem',
+              position: index + 1,
+              item: {
+                '@type': 'CreativeWork',
+                name: project.name,
+                description: (language === 'en' ? project.description : t.projects.descriptions[project.id]) || t.projects.descriptions[project.id] || project.description || '',
+                ...(project.demo ? { url: project.demo } : {}),
+                keywords: Array.isArray(project.tags) ? project.tags.join(', ') : '',
+              },
+            })),
+          },
+        ],
+      };
+      jsonLdNode.textContent = JSON.stringify(schema);
+    }
+  }, [language, t, content]);
 
   const heroPortraitUrl = getEffectiveHeroPortraitUrl(content.portraitUrl);
 

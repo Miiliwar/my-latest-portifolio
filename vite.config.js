@@ -9,7 +9,13 @@ function portfolioApiPlugin() {
       const { initializeContentStore } = await import('./server/content-store.js');
       await initializeContentStore();
       server.middlewares.use((request, response, next) => {
-        if (request.url?.startsWith('/api/') || request.url?.startsWith('/manus-storage/') || request.url === '/healthz') {
+        if (
+          request.url?.startsWith('/api/')
+          || request.url?.startsWith('/manus-storage/')
+          || request.url === '/healthz'
+          || request.url === '/robots.txt'
+          || request.url === '/sitemap.xml'
+        ) {
           return app(request, response, next);
         }
         return next();

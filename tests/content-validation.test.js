@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initialContent, validateContent } from '../server/content-store.js';
+import { validatePreviewUrl } from '../server/project-preview.js';
 
 test('initial portfolio seed conforms to the explicit content schema', () => {
   const result = validateContent(initialContent());
@@ -41,4 +42,18 @@ test('content validation only returns explicitly supported project and skill fie
   const valid = validateContent(base);
   assert.equal(valid.ok, true);
   assert.equal(Object.hasOwn(valid.value.projects[0], 'number'), false);
+});
+
+test('project imageKey validates project image keys and preview URL blocks private hosts', () => {
+  const base = initialContent();
+  const validImg = { ...base.projects[0], imageKey: 'public/portfolio/project/11111111-1111-1111-1111-111111111111.png' };
+  assert.equal(validateContent({ ...base, projects: [validImg, ...base.projects.slice(1)] }).ok, true);
+
+  const badPdf = { ...base.projects[0], imageKey: 'public/portfolio/project/11111111-1111-1111-1111-111111111111.pdf' };
+  assert.equal(validateContent({ ...base, projects: [badPdf, ...base.projects.slice(1)] }).ok, false);
+
+  assert.equal(validatePreviewUrl('https://osu-ai.lovable.app/'), 'https://osu-ai.lovable.app/');
+  assert.equal(validatePreviewUrl('http://localhost:3000/'), null);
+  assert.equal(validatePreviewUrl('https://127.0.0.1/secret'), null);
+  assert.equal(validatePreviewUrl('https://192.168.1.1/admin'), null);
 });

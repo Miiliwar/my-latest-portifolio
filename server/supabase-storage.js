@@ -1,9 +1,12 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 
-const LOCAL_STORAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.local');
+const LOCAL_STORAGE_ROOT = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'million-portfolio')
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.local');
 const DEFAULT_BUCKET = 'portfolio-assets';
 
 let cachedKey = '';

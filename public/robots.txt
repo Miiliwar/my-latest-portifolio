@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /embed
+Disallow: /api/
+Sitemap: https://my-latest-portifolio.vercel.app/sitemap.xml

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mammoth from 'mammoth';
@@ -12,7 +13,9 @@ import {
   uploadStorageObject,
 } from './supabase-storage.js';
 
-const LOCAL_INDEX_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.local', 'knowledge-store.json');
+const LOCAL_INDEX_PATH = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'million-portfolio', 'knowledge-store.json')
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.local', 'knowledge-store.json');
 const SUPABASE_INDEX_KEY = 'knowledge/index.json';
 const MAX_CHUNK_CHARS = 850;
 const CHUNK_OVERLAP = 120;

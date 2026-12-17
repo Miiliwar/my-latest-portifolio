@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { adminRoutes } from './server/admin-routes.js';
 import { createChatHandler } from './server/chat.js';
 import { contentWithPublicAssetUrls, initializeContentStore, readPortfolioContent, safeDatabaseErrorCode } from './server/content-store.js';
+import { getOrCaptureProjectPreview, validatePreviewUrl } from './server/project-preview.js';
 import { hasSupabaseStorage, readStorageObject } from './server/supabase-storage.js';
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
@@ -47,6 +48,20 @@ app.get('/api/content', async (_request, response) => {
   }
 });
 
+app.get('/api/project-preview', async (request, response) => {
+  const targetUrl = validatePreviewUrl(request.query.url);
+  if (!targetUrl) return response.status(400).json({ error: 'preview_url_invalid' });
+  try {
+    const preview = await getOrCaptureProjectPreview(targetUrl);
+    if (!preview) return response.status(404).end();
+    response.setHeader('Content-Type', preview.contentType);
+    response.setHeader('Cache-Control', 'public, max-age=86400');
+    return response.status(200).send(preview.buffer);
+  } catch {
+    return response.status(502).json({ error: 'preview_unavailable' });
+  }
+});
+
 app.use('/api/admin', adminRoutes);
 
 app.use('/api', (_request, response) => {
@@ -55,7 +70,7 @@ app.use('/api', (_request, response) => {
 
 app.get('/manus-storage/public/portfolio/:kind/:file', async (request, response, next) => {
   const { kind, file } = request.params;
-  if (!['portrait', 'cv', 'knowledge'].includes(kind) || !/^[a-f0-9-]{36}\.[a-z0-9]{1,8}$/.test(file)) {
+  if (!['portrait', 'cv', 'knowledge', 'project', 'project-previews'].includes(kind) || !/^[a-f0-9-]{36,64}\.[a-z0-9]{1,8}$/.test(file)) {
     return next();
   }
   if (!hasSupabaseStorage()) return next();
@@ -69,6 +84,40 @@ app.get('/manus-storage/public/portfolio/:kind/:file', async (request, response,
     return response.status(502).end();
   }
 });
+function publicRequestOrigin(request) {
+  const hostHeader = (request.get('x-forwarded-host') || request.get('host') || '').split(',', 1)[0].trim();
+  if (!hostHeader || !/^[a-z0-9.-]+(?::\d{1,5})?$/i.test(hostHeader)) return '';
+  const forwardedProto = (request.get('x-forwarded-proto') || '').split(',', 1)[0].trim().toLowerCase();
+  const protocol = forwardedProto === 'https' || forwardedProto === 'http'
+    ? forwardedProto
+    : (request.secure ? 'https' : 'http');
+  return `${protocol}://${hostHeader}`;
+}
+
+app.get('/robots.txt', (request, response) => {
+  const origin = publicRequestOrigin(request);
+  const lines = ['User-agent: *', 'Allow: /', 'Disallow: /admin', 'Disallow: /embed', 'Disallow: /api/'];
+  if (origin) lines.push(`Sitemap: ${origin}/sitemap.xml`);
+  response.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  response.setHeader('Cache-Control', 'public, max-age=3600');
+  return response.status(200).send(`${lines.join('\n')}\n`);
+});
+
+app.get('/sitemap.xml', (request, response) => {
+  const origin = publicRequestOrigin(request);
+  const base = origin || 'http://localhost:3000';
+  const lastmod = new Date().toISOString().slice(0, 10);
+  const xml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    `  <url><loc>${base}/</loc><lastmod>${lastmod}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>`,
+    '</urlset>',
+  ].join('\n');
+  response.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  response.setHeader('Cache-Control', 'public, max-age=3600');
+  return response.status(200).send(`${xml}\n`);
+});
+
 app.use('/manus-storage/public/portfolio', express.static(localStorageDirectory, { fallthrough: true, maxAge: '1h' }));
 app.use(express.static(outputDirectory, { index: false, fallthrough: true, maxAge: '1h' }));
 app.use((request, response, next) => {

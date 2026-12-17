@@ -1,17 +1,22 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mysql from 'mysql2/promise';
 import { projects as seedProjects, skills as seedSkills } from '../src/data/content.js';
+import { hasSupabaseStorage, readStorageObject, uploadStorageObject } from './supabase-storage.js';
 
-const LOCAL_STORE_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.local', 'portfolio-content.json');
+const LOCAL_STORE_PATH = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'million-portfolio', 'portfolio-content.json')
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.local', 'portfolio-content.json');
+const SUPABASE_CONTENT_KEY = 'portfolio/content.json';
 
-const PROJECT_FIELDS = ['id', 'category', 'name', 'status', 'tags', 'demo', 'tone', 'mark', 'kind', 'description'];
+const PROJECT_FIELDS = ['id', 'category', 'name', 'status', 'tags', 'demo', 'tone', 'mark', 'kind', 'description', 'imageKey'];
 const SKILL_FIELDS = ['id', 'name', 'description', 'items'];
 const PROJECT_CATEGORIES = new Set(['web', 'ai', 'business', 'dev']);
 const PROJECT_STATUSES = new Set(['live', 'development', 'concept']);
 const PROJECT_TONES = new Set(['violet', 'ochre', 'pink', 'blue', 'green', 'cyan', 'mint']);
-const ASSET_KEY_PATTERN = /^public\/portfolio\/(portrait|cv)\/[a-f0-9-]{36}\.(jpg|png|webp|avif|pdf)$/;
+const ASSET_KEY_PATTERN = /^public\/portfolio\/(portrait|cv|project)\/[a-f0-9-]{36}\.(jpg|png|webp|avif|pdf)$/;
 const SAFE_DATABASE_ERROR_CODES = new Set(['ER_ACCESS_DENIED_ERROR', 'ER_BAD_DB_ERROR', 'ER_PARSE_ERROR', 'ER_DUP_ENTRY', 'ER_NO_SUCH_TABLE', 'ER_DATA_TOO_LONG', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'PROTOCOL_CONNECTION_LOST']);
 
 let pool;
@@ -59,9 +64,41 @@ function readLocalRecord() {
   };
 }
 
+async function readSupabaseContentRecord() {
+  const existing = await readStorageObject(SUPABASE_CONTENT_KEY).catch(() => null);
+  if (existing?.buffer) {
+    try {
+      const parsed = JSON.parse(existing.buffer.toString('utf8'));
+      const valid = validateContent(parsed.content);
+      if (valid.ok) {
+        return { content: valid.value, revision: Number(parsed.revision) || 1 };
+      }
+    } catch {
+      // Fall through to seed initial content if stored JSON is corrupted.
+    }
+  }
+  const initial = { content: initialContent(), revision: 1 };
+  await uploadStorageObject(
+    SUPABASE_CONTENT_KEY,
+    Buffer.from(JSON.stringify(initial, null, 2), 'utf8'),
+    'application/json',
+    { upsert: true },
+  );
+  return initial;
+}
+
+async function writeSupabaseContentRecord(content, revision) {
+  await uploadStorageObject(
+    SUPABASE_CONTENT_KEY,
+    Buffer.from(JSON.stringify({ content, revision }, null, 2), 'utf8'),
+    'application/json',
+    { upsert: true },
+  );
+}
+
 export function initialContent() {
   return {
-    projects: seedProjects.map(({ number: _number, ...project }) => ({ ...project, description: project.description || '' })),
+    projects: seedProjects.map(({ number: _number, ...project }) => ({ ...project, description: project.description || '', imageKey: project.imageKey || null })),
     skills: seedSkills.map((group) => ({ ...group, name: group.name || '', description: group.description || '' })),
     portraitKey: null,
     cvKey: null,
@@ -123,7 +160,10 @@ function getPool() {
 }
 
 export async function initializeContentStore() {
-  if (useLocalStore()) return withLocalLock(() => { readLocalRecord(); return true; });
+  if (useLocalStore()) {
+    if (hasSupabaseStorage()) return withLocalLock(() => readSupabaseContentRecord().then(() => true));
+    return withLocalLock(() => { readLocalRecord(); return true; });
+  }
   if (initialization) return initialization;
   initialization = (async () => {
     const database = getPool();
@@ -179,7 +219,7 @@ function validList(value, maximum, itemLength) {
 }
 
 function validAssetKey(value, kind) {
-  if (value === null) return true;
+  if (value === null || value === undefined) return true;
   if (typeof value !== 'string' || !ASSET_KEY_PATTERN.test(value) || value.split('/')[2] !== kind) return false;
   return kind === 'cv' ? value.endsWith('.pdf') : !value.endsWith('.pdf');
 }
@@ -206,7 +246,8 @@ export function validateContent(input) {
         && (project.demo === null || (boundedText(project.demo, 500, { required: true }) && isHttpsUrl(project.demo)))
         && boundedText(project.mark, 30, { required: true })
         && boundedText(project.kind, 60, { required: true })
-        && boundedText(project.description, 1000);
+        && boundedText(project.description, 1000)
+        && validAssetKey(project.imageKey, 'project');
       if (!valid) errors.push('project_invalid');
       ids.add(project.id);
     }
@@ -230,7 +271,7 @@ export function validateContent(input) {
   return {
     ok: true,
     value: {
-      projects: input.projects.map((project) => Object.fromEntries(PROJECT_FIELDS.map((field) => [field, project[field]]))),
+      projects: input.projects.map((project) => Object.fromEntries(PROJECT_FIELDS.map((field) => [field, field === 'imageKey' ? (project.imageKey ?? null) : project[field]]))),
       skills: input.skills.map((group) => Object.fromEntries(SKILL_FIELDS.map((field) => [field, group[field]]))),
       portraitKey: input.portraitKey,
       cvKey: input.cvKey,
@@ -249,7 +290,10 @@ function isHttpsUrl(value) {
 
 export async function readPortfolioContent() {
   if (useLocalStore()) {
-    return withLocalLock(() => {
+    return withLocalLock(async () => {
+      if (hasSupabaseStorage()) {
+        return readSupabaseContentRecord();
+      }
       const record = readLocalRecord();
       const valid = validateContent(record.content);
       if (!valid.ok) throw new Error('content_record_invalid');
@@ -273,7 +317,14 @@ export async function savePortfolioContent(content, expectedRevision) {
     return { saved: false, invalid: true, errors: ['revision_invalid'] };
   }
   if (useLocalStore()) {
-    return withLocalLock(() => {
+    return withLocalLock(async () => {
+      if (hasSupabaseStorage()) {
+        const record = await readSupabaseContentRecord();
+        if (record.revision !== expectedRevision) return { saved: false, conflict: true };
+        const nextRevision = expectedRevision + 1;
+        await writeSupabaseContentRecord(validated.value, nextRevision);
+        return { saved: true, content: validated.value, revision: nextRevision };
+      }
       const record = readLocalRecord();
       if (record.revision !== expectedRevision) return { saved: false, conflict: true };
       const nextRevision = expectedRevision + 1;
@@ -389,7 +440,11 @@ export async function consumeOAuthNonce(tokenHash, redirectUri, now = Math.floor
 export function contentWithPublicAssetUrls(content) {
   return {
     ...content,
-    projects: content.projects.map((project, index) => ({ ...project, number: String(index + 1).padStart(2, '0') })),
+    projects: content.projects.map((project, index) => ({
+      ...project,
+      number: String(index + 1).padStart(2, '0'),
+      imageUrl: project.imageKey ? `/manus-storage/${project.imageKey}` : null,
+    })),
     portraitUrl: content.portraitKey ? `/manus-storage/${content.portraitKey}` : null,
     cvUrl: content.cvKey ? `/manus-storage/${content.cvKey}` : null,
   };

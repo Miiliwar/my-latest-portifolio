@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from './i18n/LanguageContext.jsx';
 import { getEffectiveHeroPortraitUrl } from './data/heroPortrait.js';
 
-const emptyProject = () => ({ id: '', category: 'web', name: '', status: 'development', tags: [], demo: null, tone: 'green', mark: '', kind: '', description: '' });
+const emptyProject = () => ({ id: '', category: 'web', name: '', status: 'development', tags: [], demo: null, tone: 'green', mark: '', kind: '', description: '', imageKey: null });
 const emptySkill = () => ({ id: '', name: '', description: '', items: [] });
 const categoryOptions = ['web', 'ai', 'business', 'dev'];
 const toneOptions = ['violet', 'ochre', 'pink', 'blue', 'green', 'cyan', 'mint'];
@@ -132,7 +132,7 @@ export default function AdminDashboard() {
     if (!content) return;
     if (mode === 'edit' && selectedProject) {
       const current = content.projects.find((item) => item.id === selectedProject);
-      if (current) setProjectDraft({ ...current, description: current.description || projectDescription[current.id] || '', tags: [...current.tags] });
+      if (current) setProjectDraft({ ...current, description: current.description || projectDescription[current.id] || '', tags: [...current.tags], imageKey: current.imageKey || null });
     }
   }, [content, selectedProject, mode, projectDescription]);
 
@@ -184,7 +184,7 @@ export default function AdminDashboard() {
 
   const submitProject = async (event) => {
     event.preventDefault();
-    const draft = { ...projectDraft, id: fieldId(projectDraft.id), tags: Array.isArray(projectDraft.tags) ? projectDraft.tags : splitList(projectDraft.tagsText || ''), demo: projectDraft.demo?.trim() || null };
+    const draft = { ...projectDraft, id: fieldId(projectDraft.id), tags: Array.isArray(projectDraft.tags) ? projectDraft.tags : splitList(projectDraft.tagsText || ''), demo: projectDraft.demo?.trim() || null, imageKey: projectDraft.imageKey || null };
     const nextProjects = mode === 'new'
       ? [...content.projects, draft]
       : content.projects.map((item) => item.id === selectedProject ? draft : item);
@@ -213,6 +213,28 @@ export default function AdminDashboard() {
     if (saved) {
       setSelectedSkill(draft.id);
       setMode('edit');
+    }
+  };
+
+  const uploadProjectImage = async (file) => {
+    if (!file) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      const response = await fetch('/api/admin/uploads/project', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': file.type },
+        body: file,
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'The project image could not be uploaded.');
+      updateProject('imageKey', result.key);
+      setNotice('Project cover image uploaded. Click Save project below to publish it.');
+    } catch (error) {
+      setNotice(error.message || 'The project image could not be uploaded.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -421,7 +443,7 @@ export default function AdminDashboard() {
           </form>
         </> : authMode === 'unconfigured' ? <>
           <h2 id="admin-login-title">Sign-in not configured</h2>
-          <p>Set <code>PORTFOLIO_ADMIN_PASSWORD</code> in <code>.env</code> for local access, or configure Manus OAuth environment variables on the server.</p>
+          <p>Set <code>PORTFOLIO_ADMIN_PASSWORD</code> in <code>.env</code> (or in your Vercel Project Settings → Environment Variables), or configure Manus OAuth environment variables on the server.</p>
         </> : <>
           <h2 id="admin-login-title">Sign in with Manus</h2>
           <p>Use the Manus account that owns this portfolio. No separate dashboard password is used.</p>
@@ -453,6 +475,37 @@ export default function AdminDashboard() {
             </div>
             <label className="admin-full-field">Description<textarea required rows="4" maxLength="1000" value={projectDraft.description} onChange={(event) => updateProject('description', event.target.value)} /></label>
             <label className="admin-full-field">Technology tags<textarea rows="3" maxLength="1200" value={Array.isArray(projectDraft.tags) ? projectDraft.tags.join(', ') : projectDraft.tagsText || ''} onChange={(event) => updateProject('tags', splitList(event.target.value))} /><small>Separate tags with commas or new lines; up to 20.</small></label>
+            <div className="admin-project-image-box">
+              <div>
+                <span className="micro-label">PROJECT COVER IMAGE</span>
+                <p className="admin-project-image-note">
+                  {projectDraft.imageKey
+                    ? 'Custom uploaded image is selected. Save project to publish.'
+                    : projectDraft.demo?.trim()
+                      ? 'Deployed project: automatically shows a live hero screenshot of the Demo URL (or upload a custom image to override).'
+                      : 'Not deployed yet: upload a screenshot or preview image for this project (JPEG, PNG, WebP, or AVIF · up to 5 MB).'}
+                </p>
+                <div className="admin-project-image-actions">
+                  <label className="admin-upload-button">
+                    {busy ? 'Uploading…' : projectDraft.imageKey ? 'Replace project image' : 'Upload project image'}
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; void uploadProjectImage(file); }} />
+                  </label>
+                  {projectDraft.imageKey && (
+                    <button className="admin-link-button" type="button" onClick={() => updateProject('imageKey', null)}>
+                      {projectDraft.demo?.trim() ? 'Use deployed screenshot instead' : 'Remove uploaded image'}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {(projectDraft.imageKey || projectDraft.demo?.trim()) && (
+                <div className="admin-project-image-preview">
+                  <img
+                    src={projectDraft.imageKey ? assetUrl(projectDraft.imageKey) : `/api/project-preview?url=${encodeURIComponent(projectDraft.demo.trim())}`}
+                    alt={`${projectDraft.name || 'Project'} cover preview`}
+                  />
+                </div>
+              )}
+            </div>
             <div className="admin-form-actions"><span>Changes publish to the public portfolio after saving.</span><button className="admin-button admin-button--primary" type="submit" disabled={busy}>{busy ? 'Saving…' : mode === 'new' ? 'Add project' : 'Save project'}</button></div>
           </form>
         </section>}

@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { deleteOwnerSession, findOwnerSession, storeOwnerSession, storeOAuthNonce } from './content-store.js';
 
 const SESSION_COOKIE = 'mw_owner_session';
@@ -48,28 +48,73 @@ function opaqueTokenFromRequest(request, cookieName) {
   return typeof token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 }
 
+function isStatelessLocalMode() {
+  return !process.env.DATABASE_URL && Boolean(process.env.PORTFOLIO_ADMIN_PASSWORD?.trim());
+}
+
+function statelessSigningKey() {
+  const secret = process.env.PORTFOLIO_ADMIN_PASSWORD?.trim();
+  return secret ? createHash('sha256').update(`mw-local-owner:${secret}`, 'utf8').digest() : null;
+}
+
+function createStatelessSessionToken(email, expiresAt) {
+  const key = statelessSigningKey();
+  if (!key) return null;
+  const payload = Buffer.from(JSON.stringify({ email, exp: expiresAt, nonce: randomBytes(12).toString('base64url') }), 'utf8').toString('base64url');
+  const sig = createHmac('sha256', key).update(payload, 'utf8').digest('base64url');
+  return `mw1.${payload}.${sig}`;
+}
+
+function verifyStatelessSessionToken(token, allowlistedEmail) {
+  if (typeof token !== 'string' || !token.startsWith('mw1.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const key = statelessSigningKey();
+  if (!key) return null;
+  const expectedSig = createHmac('sha256', key).update(parts[1], 'utf8').digest('base64url');
+  if (!constantTimeEqual(parts[2], expectedSig)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    const now = Math.floor(Date.now() / 1000);
+    if (!parsed || parsed.email !== allowlistedEmail || Number(parsed.exp) <= now) return null;
+    return { email: parsed.email, expiresAt: Number(parsed.exp) };
+  } catch {
+    return null;
+  }
+}
+
 export async function createOwnerSessionCookie(email = process.env.PORTFOLIO_ADMIN_EMAIL, { secure = true } = {}) {
   if (typeof email !== 'string' || !email.trim()) return null;
   const normalizedEmail = email.trim().toLowerCase();
   const allowlistedEmail = effectiveAllowlistedEmail();
   if (!allowlistedEmail || normalizedEmail !== allowlistedEmail) return null;
-  const token = randomBytes(32).toString('base64url');
   const expiresAt = Math.floor(Date.now() / 1000) + OWNER_SESSION_TTL_SECONDS;
+  if (isStatelessLocalMode()) {
+    const signedToken = createStatelessSessionToken(normalizedEmail, expiresAt);
+    if (!signedToken) return null;
+    return `${SESSION_COOKIE}=${signedToken}; ${sessionCookieAttributes(secure)}; Max-Age=${OWNER_SESSION_TTL_SECONDS}`;
+  }
+  const token = randomBytes(32).toString('base64url');
   await storeOwnerSession(hashOpaqueToken(token), normalizedEmail, expiresAt);
   return `${SESSION_COOKIE}=${token}; ${sessionCookieAttributes(secure)}; Max-Age=${OWNER_SESSION_TTL_SECONDS}`;
 }
 
 export async function getOwnerSession(request) {
-  const token = opaqueTokenFromRequest(request, SESSION_COOKIE);
-  if (!token) return null;
   const allowlistedEmail = effectiveAllowlistedEmail();
   if (!allowlistedEmail) return null;
+  if (isStatelessLocalMode()) {
+    const raw = readCookies(request.headers.cookie)[SESSION_COOKIE];
+    return verifyStatelessSessionToken(raw, allowlistedEmail);
+  }
+  const token = opaqueTokenFromRequest(request, SESSION_COOKIE);
+  if (!token) return null;
   const stored = await findOwnerSession(hashOpaqueToken(token));
   if (!stored || stored.email !== allowlistedEmail) return null;
   return { email: stored.email, expiresAt: stored.expiresAt };
 }
 
 export async function revokeOwnerSession(request) {
+  if (isStatelessLocalMode()) return true;
   const token = opaqueTokenFromRequest(request, SESSION_COOKIE);
   return token ? deleteOwnerSession(hashOpaqueToken(token)) : false;
 }

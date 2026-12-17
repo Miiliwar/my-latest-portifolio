@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "framework": "vite",
+  "buildCommand": "vite build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    { "source": "/api/((?!index$).*)", "destination": "/api/index?__vercel_path=/api/$1" },
+    { "source": "/manus-storage/(.*)", "destination": "/api/index?__vercel_path=/manus-storage/$1" },
+    { "source": "/healthz", "destination": "/api/index?__vercel_path=/healthz" },
+    { "source": "/sitemap.xml", "destination": "/api/index?__vercel_path=/sitemap.xml" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
