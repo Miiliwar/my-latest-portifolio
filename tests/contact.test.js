@@ -23,10 +23,13 @@ test('validateContactSubmission validates fields, emails, and honeypot', () => {
 
 test('POST /api/contact validates and delivers to millionwariso83@gmail.com', async (context) => {
   let deliveredPayload = null;
+  let savedRecord = null;
   const testApp = express();
   testApp.use(express.json());
   testApp.post('/api/contact', createContactHandler({
     rateLimited: () => false,
+    saveMessage: async (record) => { savedRecord = record; },
+    trackEvent: async () => true,
     deliverEmail: async (payload) => {
       deliveredPayload = payload;
       return { channel: 'smtp', delivered: true };

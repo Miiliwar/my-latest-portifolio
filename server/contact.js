@@ -208,13 +208,7 @@ export async function deliverContactEmail(payload, { origin = '' } = {}) {
   } catch (error) {
     console.warn('contact_smtp_failed', error?.message || 'error');
   }
-  try {
-    const formsubmit = await sendViaFormSubmit(payload, recipient, origin);
-    if (formsubmit?.delivered) return formsubmit;
-    return { channel: 'inbox', delivered: false, pendingActivation: formsubmit?.channel === 'formsubmit' };
-  } catch {
-    return { channel: 'inbox', delivered: false };
-  }
+  return { channel: 'inbox', delivered: false };
 }
 
 export function getContactDeliveryMode() {
@@ -241,6 +235,11 @@ function isRateLimited(clientKey, now = Date.now()) {
 
 export function createContactHandler({
   deliverEmail = deliverContactEmail,
+  saveMessage = async (record) => withMessagesLock(async () => {
+    const current = await readMessagesUnlocked();
+    await writeMessagesUnlocked([record, ...current]);
+  }),
+  trackEvent = () => recordAnalyticsEvent('contact'),
   rateLimited = (request) => isRateLimited(request.ip || request.socket?.remoteAddress || 'unknown'),
 } = {}) {
   return async (request, response) => {
@@ -266,23 +265,21 @@ export function createContactHandler({
     };
 
     try {
-      await withMessagesLock(async () => {
-        const current = await readMessagesUnlocked();
-        await writeMessagesUnlocked([record, ...current]);
-      });
+      await saveMessage(record);
     } catch {
       if (!record.emailDelivered) {
         return response.status(503).json({ error: 'contact_delivery_unavailable' });
       }
     }
 
-    void recordAnalyticsEvent('contact').catch(() => {});
+    void Promise.resolve(trackEvent()).catch(() => {});
     return response.status(201).json({
       ok: true,
       id: record.id,
       emailDelivered: record.emailDelivered,
       channel: record.channel,
       recipient: record.recipient,
+      pendingActivation: Boolean(delivery?.pendingActivation),
     });
   };
 }

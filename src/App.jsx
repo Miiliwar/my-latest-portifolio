@@ -376,6 +376,20 @@ function Contact() {
       if (!response.ok) {
         throw new Error(result.error === 'contact_rate_limited' ? 'Too many messages sent. Please try again in a few minutes.' : t.contact.sendError);
       }
+      if (!result.emailDelivered && result.recipient) {
+        void fetch(`https://formsubmit.co/ajax/${encodeURIComponent(result.recipient)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            name: form.name.trim(),
+            email: form.email.trim(),
+            _replyto: form.email.trim(),
+            _subject: `[Portfolio] ${form.subject.trim()}`,
+            message: form.message.trim(),
+            _template: 'table',
+          }),
+        }).catch(() => {});
+      }
       setForm({ name: '', email: '', subject: '', message: '', website: '' });
       setStatus({ type: 'success', text: t.contact.sent });
     } catch (error) {
