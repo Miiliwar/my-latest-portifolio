@@ -6,8 +6,8 @@ import { defaultHeroPortraitUrl, getEffectiveHeroPortraitUrl } from './data/hero
 import AdminDashboard from './AdminDashboard.jsx';
 import RotatingHeroHeadline from './RotatingHeroHeadline.jsx';
 
-const sectionIds = ['home', 'about', 'skills', 'journey', 'experience', 'projects', 'lab', 'contact'];
-const navKeys = ['home', 'about', 'skills', 'journey', 'experience', 'projects', 'lab', 'contact'];
+const sectionIds = ['home', 'about', 'skills', 'journey', 'experience', 'projects', 'contact'];
+const navKeys = ['home', 'about', 'skills', 'journey', 'experience', 'projects', 'contact'];
 
 function ArrowIcon({ diagonal = false }) {
   return <svg aria-hidden="true" viewBox="0 0 18 18" fill="none"><path d={diagonal ? 'M4.5 13.5 13 5M5.5 5H13v7.5' : 'M3.5 9h10m-4-4 4 4-4 4'} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
@@ -102,7 +102,7 @@ function SiteHeader() {
     <button className={`menu-toggle${menuOpen ? ' is-open' : ''}`} type="button" aria-label={menuOpen ? t.nav.closeMenu : t.nav.menu} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
       <span /><span />
     </button>
-    <nav className={`primary-nav${menuOpen ? ' is-open' : ''}`} aria-label={[t.nav.home, t.nav.about, t.nav.skills, t.nav.journey, t.nav.experience, t.nav.projects, t.nav.lab, t.nav.contact].join(' · ')}>
+    <nav className={`primary-nav${menuOpen ? ' is-open' : ''}`} aria-label={[t.nav.home, t.nav.about, t.nav.skills, t.nav.journey, t.nav.experience, t.nav.projects, t.nav.contact].join(' · ')}>
       {navKeys.map((key, index) => <a key={key} href={`#${sectionIds[index]}`} className={active === sectionIds[index] ? 'is-active' : ''} aria-current={active === sectionIds[index] ? 'location' : undefined} onClick={() => setMenuOpen(false)}>{t.nav[key]}</a>)}
       <div className="mobile-nav-actions"><LanguagePicker compact /><a className="nav-talk" href="#contact" onClick={() => setMenuOpen(false)}>{t.nav.talk}<ArrowIcon diagonal /></a></div>
     </nav>
@@ -188,7 +188,7 @@ function Hero({ portraitUrl, cvUrl }) {
     </div>
     <svg className="hero-network" viewBox="0 0 520 100" fill="none" aria-hidden="true"><path d="M0 80 42 41l46 38 44-50 56 39 44-43 42 51 51-40 48 35 55-43 44 25 48-32" stroke="currentColor" strokeOpacity=".32"/><path d="m42 41 15 58m75-70 4 74m56-35 12 53m86-43 3 52m48-92 9 79m94-100 9 87" stroke="currentColor" strokeOpacity=".18"/>{[[42,41],[88,79],[132,29],[188,68],[232,25],[274,76],[325,36],[373,71],[428,28],[472,53]].map(([cx,cy],i)=><circle key={i} cx={cx} cy={cy} r="2.2" fill="currentColor" fillOpacity=".65"/>)}</svg>
     <a className="scroll-cue" href="#about"><span className="scroll-line" /><span className="scroll-down-icon" aria-hidden="true">↓</span>{t.common.scroll}</a>
-    <span className="hero-index">01 — 08</span>
+    <span className="hero-index">01 — 07</span>
   </section>;
 }
 
@@ -340,18 +340,6 @@ function Projects({ projectsData }) {
       </div>
     </article></Reveal>)}</div>
     <ProjectDialog project={selectedProject} total={projectsData.length} onClose={() => setSelectedProject(null)} />
-  </section>;
-}
-
-function AILab({ onOpenChat }) {
-  const { t } = useLanguage();
-  return <section className="section-wrap section-lab" id="lab">
-    <div className="lab-top"><Reveal><div className="lab-brand"><span className="lab-sigil">M<span>·</span></span><span>AI / 01<br /><small>MILICHAT</small></span></div></Reveal><Reveal delay={60}><SectionHeading eyebrow={t.lab.eyebrow} title={t.lab.title} intro={t.lab.description} /></Reveal></div>
-    <div className="lab-showcase">
-      <Reveal className="lab-feature-card"><div className="lab-feature-orbit" /><span className="lab-tag">{t.lab.tagline}</span><div className="lab-emblem">M<span>i</span></div><p>{t.lab.availability}</p><button className="button button--primary" type="button" onClick={onOpenChat}>{t.lab.openChat}<ArrowIcon /></button></Reveal>
-      <Reveal className="architecture-card" delay={100}><span className="eyebrow"><span className="eyebrow-dot" />{t.lab.architectureTitle}</span><p>{t.lab.architectureIntro}</p><div className="architecture-flow" aria-label={t.lab.architectureTitle}>{t.lab.steps.map((step, index) => <div className="architecture-step" key={step}><span className="architecture-step-number">0{index + 1}</span><strong>{step}</strong>{index < t.lab.steps.length - 1 && <span className="flow-arrow"><ArrowIcon /></span>}</div>)}</div><div className="lab-bottom"><div><span className="micro-label">{t.lab.techLabel}</span><div className="tech-cloud">{t.lab.tech.map((tech) => <span key={tech}>{tech}</span>)}</div></div><a className="text-action" href="#lab-architecture">{t.lab.architecture}<ArrowIcon diagonal /></a></div></Reveal>
-    </div>
-    <div className="lab-detail-grid" id="lab-architecture"><Reveal><div className="lab-detail-block"><span className="micro-label">{t.lab.featuresTitle}</span>{t.lab.features.map((feature, index) => <p className="lab-detail-row" key={feature}><span>0{index + 1}</span>{feature}</p>)}</div></Reveal><Reveal delay={90}><div className="lab-detail-block"><span className="micro-label">{t.lab.examplesTitle}</span><div className="example-list">{t.lab.examples.map((example) => <button key={example} type="button" onClick={() => onOpenChat(example)}>{example}<ArrowIcon /></button>)}</div></div></Reveal></div>
   </section>;
 }
 
@@ -594,7 +582,6 @@ function PortfolioApp() {
     portraitUrl: null,
     cvUrl: null,
   });
-  const openChat = (question = '') => window.dispatchEvent(new CustomEvent('milichat-open', { detail: { question } }));
   useEffect(() => {
     let current = true;
     trackAnalytics('view');
@@ -677,7 +664,7 @@ function PortfolioApp() {
   return <>
     <div className="site-noise" aria-hidden="true" /><div className="ambient-glow ambient-glow--one" aria-hidden="true" /><div className="ambient-glow ambient-glow--two" aria-hidden="true" />
     <SiteHeader />
-    <main><Hero portraitUrl={heroPortraitUrl} cvUrl={content.cvUrl} /><About /><Skills skillsData={content.skills} /><Journey /><Experience /><Projects projectsData={content.projects} /><AILab onOpenChat={openChat} /><Contact /></main>
+    <main><Hero portraitUrl={heroPortraitUrl} cvUrl={content.cvUrl} /><About /><Skills skillsData={content.skills} /><Journey /><Experience /><Projects projectsData={content.projects} /><Contact /></main>
     <SiteFooter />
     <FloatingChatWrapper />
   </>;
