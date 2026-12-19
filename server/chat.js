@@ -70,8 +70,10 @@ export function buildPortfolioFacts(content = initialContent()) {
       ],
       socialLinks: socialLinks.map(({ label, href }) => ({ label, href })),
       email: 'millionwariso83@gmail.com',
+      phone: '0907858058',
+      preferredContact: 'Telegram (https://t.me/miiliwar) for the fastest response',
       constraints: [
-        'Do not invent work duties, employment dates, achievements, project outcomes, repository URLs, or phone numbers.',
+        'Do not invent work duties, employment dates, achievements, project outcomes, or repository URLs.',
         'The Oromia State University entry has unverified status and dates; never describe it as confirmed current employment.',
         'The CV is unavailable unless a real CV has been uploaded; no CV details are provided in this context.',
       ],
@@ -209,8 +211,8 @@ function groundedLocalFallback({ question }, facts, knowledgeMatches) {
   if (/\b(evangadi|learn|study|course|university|haramaya|education|who|million|about)\b/.test(q)) {
     return `${facts.profile.identity} ${facts.profile.education} ${facts.profile.evangadiTech}`;
   }
-  if (/\b(contact|email|social|github|linkedin|telegram|reach|hire)\b/.test(q)) {
-    return `You can email Million at millionwariso83@gmail.com or connect via ${facts.profile.socialLinks.map((s) => `${s.label} (${s.href})`).join(', ')}.`;
+  if (/\b(contact|email|phone|call|number|social|github|linkedin|telegram|reach|hire)\b/.test(q)) {
+    return `For the fastest response, message Million on Telegram (https://t.me/miiliwar). You can also call 0907858058, email millionwariso83@gmail.com, or connect via ${facts.profile.socialLinks.map((s) => `${s.label} (${s.href})`).join(', ')}.`;
   }
   if (knowledgeMatches.length > 0) {
     return `From "${knowledgeMatches[0].title}": ${knowledgeMatches[0].text.slice(0, 420)}`;

@@ -249,10 +249,9 @@ function Experience() {
   const { t } = useLanguage();
   return <section className="section-wrap section-experience" id="experience">
     <div className="section-grid experience-heading"><Reveal><SectionHeading eyebrow={t.experience.eyebrow} title={t.experience.title} /></Reveal><Reveal delay={80}><p className="section-intro">{t.experience.intro}</p></Reveal></div>
-    <div className="experience-list">{t.experience.items.map((item, index) => <Reveal key={`${item.org}-${item.role}`} delay={index * 45}><article className={`experience-entry${item.status === 'verify' ? ' experience-entry--verify' : ''}`}>
+    <div className="experience-list">{t.experience.items.map((item, index) => <Reveal key={`${item.org}-${item.role}`} delay={index * 45}><article className="experience-entry">
       <div className="experience-index"><span>{String(index + 1).padStart(2, '0')}</span><i /></div>
       <div className="experience-role"><h3>{item.role}</h3><p>{item.org}</p></div>
-      <span className={`experience-status experience-status--${item.status}`}>{item.status === 'verify' ? t.experience.verify : item.status === 'former' ? t.experience.former : t.experience.provided}</span>
     </article></Reveal>)}</div>
   </section>;
 }
@@ -388,7 +387,7 @@ function Contact() {
   };
 
   return <section className="section-wrap section-contact" id="contact">
-    <div className="contact-layout"><Reveal><SectionHeading eyebrow={t.contact.eyebrow} title={t.contact.title} intro={t.contact.intro} /><div className="contact-direct"><span className="micro-label">{t.contact.connectDirect}</span><SocialLinks /><a className="contact-email" href="mailto:millionwariso83@gmail.com">millionwariso83@gmail.com<ArrowIcon diagonal /></a><a className="contact-telegram" href="https://t.me/miiliwar" target="_blank" rel="noreferrer">{t.contact.telegram}<ArrowIcon diagonal /></a></div></Reveal>
+    <div className="contact-layout"><Reveal><SectionHeading eyebrow={t.contact.eyebrow} title={t.contact.title} intro={t.contact.intro} /><div className="contact-direct"><span className="micro-label">{t.contact.connectDirect}</span><SocialLinks /><a className="contact-telegram contact-telegram--recommended" href="https://t.me/miiliwar" target="_blank" rel="noreferrer"><span>{t.contact.telegram}</span><span className="contact-fastest-badge">{t.contact.fastestBadge}</span><ArrowIcon diagonal /></a><a className="contact-phone" href="tel:+251907858058">0907858058<ArrowIcon diagonal /></a><a className="contact-email" href="mailto:millionwariso83@gmail.com">millionwariso83@gmail.com<ArrowIcon diagonal /></a></div></Reveal>
       <Reveal className="contact-form-wrap" delay={100}><form className="contact-form" onSubmit={handleSubmit}>
         <div className="sr-only" aria-hidden="true"><label>Website<input type="text" tabIndex={-1} autoComplete="off" value={form.website} onChange={(event) => setForm((c) => ({ ...c, website: event.target.value }))} /></label></div>
         <div className="form-row"><label>{t.contact.name}<input type="text" name="name" autoComplete="name" required maxLength="120" value={form.name} onChange={(event) => setForm((c) => ({ ...c, name: event.target.value }))} /></label><label>{t.contact.email}<input type="email" name="email" autoComplete="email" required maxLength="254" value={form.email} onChange={(event) => setForm((c) => ({ ...c, email: event.target.value }))} /></label></div>
