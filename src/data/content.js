@@ -5,11 +5,11 @@ export const socialLinks = [
 ];
 
 export const skills = [
-  { id: 'frontend', items: ['HTML5', 'CSS3', 'JavaScript', 'React', 'Bootstrap', 'Responsive Design'] },
-  { id: 'backend', items: ['Node.js', 'Express.js', 'REST APIs', 'HTTP'] },
-  { id: 'database', items: ['MySQL', 'SQL', 'Database Design'] },
-  { id: 'ai', items: ['Gemini API', 'RAG', 'Embeddings', 'Semantic Search', 'AI Integration'] },
-  { id: 'tools', items: ['Git', 'GitHub', 'VS Code', 'Terminal', 'Bash'] },
+  { id: 'frontend', items: ['HTML5', 'CSS3', 'JavaScript', 'React', 'Bootstrap', 'Responsive Design', 'Sass', 'Tailwind CSS'] },
+  { id: 'backend', items: ['Node.js', 'Express.js', 'REST APIs', 'HTTP', 'Authentication (JWT)'] },
+  { id: 'database', items: ['MySQL', 'SQL', 'PostgreSQL', 'Supabase', 'Firebase', 'Database Design'] },
+  { id: 'ai', items: ['Gemini API', 'RAG (Retrieval-Augmented Generation)', 'Embeddings', 'Semantic Search', 'AI Integration'] },
+  { id: 'tools', items: ['Git', 'GitHub', 'VS Code', 'Terminal', 'Bash', 'Docker', 'Vercel', 'Lovable'] },
 ];
 
 export const projects = [
