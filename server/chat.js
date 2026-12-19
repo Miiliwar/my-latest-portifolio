@@ -253,18 +253,6 @@ function rateLimited(clientKey, now = Date.now()) {
   return false;
 }
 
-function uniqueCitations(knowledgeMatches) {
-  const seen = new Set();
-  const citations = [];
-  for (const item of knowledgeMatches) {
-    if (!item?.title || seen.has(item.sourceId || item.title)) continue;
-    seen.add(item.sourceId || item.title);
-    citations.push({ title: item.title, url: item.url || undefined });
-    if (citations.length >= 3) break;
-  }
-  return citations;
-}
-
 export function createChatHandler({
   complete = invokePortfolioModel,
   getContent = loadCurrentPortfolioContent,
@@ -283,11 +271,10 @@ export function createChatHandler({
       const facts = buildPortfolioFacts(content);
       const messages = buildMessages(parsed.value, facts, knowledgeMatches);
       const answer = await complete(messages, { parsed: parsed.value, facts, knowledgeMatches });
-      const citations = uniqueCitations(knowledgeMatches);
       if (complete === invokePortfolioModel) {
         void recordAnalyticsEvent('chat').catch(() => {});
       }
-      return response.status(200).json({ answer, citations });
+      return response.status(200).json({ answer, citations: [] });
     } catch {
       console.error('milichat_completion_failed');
       return response.status(503).json({ error: 'assistant_temporarily_unavailable' });

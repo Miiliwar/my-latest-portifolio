@@ -440,7 +440,7 @@ function ChatPanel({ title = 'Ask Miili AI', embed = false, onClose, initialQues
       if (!response.ok) throw new Error(`Chat request failed: ${response.status}`);
       const payload = await response.json();
       if (typeof payload.answer !== 'string' || !payload.answer.trim()) throw new Error('Chat response did not contain an answer');
-      setMessages((current) => [...current, { role: 'assistant', content: payload.answer, citations: Array.isArray(payload.citations) ? payload.citations : [] }]);
+      setMessages((current) => [...current, { role: 'assistant', content: payload.answer }]);
     } catch {
       setMessages((current) => [...current, { role: 'assistant', content: t.chat.error }]);
     } finally {
@@ -469,12 +469,9 @@ function ChatPanel({ title = 'Ask Miili AI', embed = false, onClose, initialQues
     <div className="chat-messages" ref={scrollRef} aria-live="polite">
       <div className="chat-message chat-message--assistant"><span className="message-avatar">M</span><div className="message-bubble"><p>{t.chat.greeting}</p></div></div>
       {messages.map((message, index) => <div className={`chat-message chat-message--${message.role}`} key={`${index}-${message.role}`}>
-        {message.role === 'assistant' && <span className="message-avatar">M</span>}<div className="message-bubble"><p>{message.content}</p>
-          {message.citations?.length > 0 && <div className="message-sources"><small>{t.chat.source}</small>{message.citations.map((source, sourceIndex) => <span key={`${source.title || source.name}-${sourceIndex}`}>{source.url ? <a href={source.url} target="_blank" rel="noreferrer">{source.title || source.name || source.url}</a> : source.title || source.name}</span>)}</div>}
-        </div>
+        {message.role === 'assistant' && <span className="message-avatar">M</span>}<div className="message-bubble"><p>{message.content}</p></div>
       </div>)}
       {busy && <div className="chat-message chat-message--assistant"><span className="message-avatar">M</span><div className="message-bubble chat-loading"><i /><i /><i /><span className="sr-only">{t.contact.sending}</span></div></div>}
-      {messages.length === 0 && <div className="chat-suggestions">{t.chat.suggestions.map((suggestion) => <button type="button" key={suggestion} onClick={() => addQuestion(suggestion)}>{suggestion}<ArrowIcon /></button>)}</div>}
     </div>
     <form className="chat-composer" onSubmit={(event) => { event.preventDefault(); addQuestion(input); }}>
       <input ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} placeholder={t.chat.placeholder} aria-label={t.chat.placeholder} maxLength={1000} />
