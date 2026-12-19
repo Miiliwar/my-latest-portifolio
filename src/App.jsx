@@ -150,6 +150,24 @@ function ProfileArt({ portraitUrl }) {
   </div>;
 }
 
+function trackAnalytics(type, projectId = '') {
+  try {
+    const payload = JSON.stringify({ type, projectId });
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon('/api/analytics', new Blob([payload], { type: 'application/json' }));
+    } else {
+      void fetch('/api/analytics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {});
+    }
+  } catch {
+    // Analytics must never interrupt user actions.
+  }
+}
+
 function Hero({ portraitUrl, cvUrl }) {
   const { t } = useLanguage();
   return <section className="hero section-wrap" id="home">
@@ -162,7 +180,7 @@ function Hero({ portraitUrl, cvUrl }) {
         <Reveal delay={220}><div className="hero-ctas">
           <a className="button button--primary" href="#projects"><CodeIcon />{t.hero.work}<ArrowIcon /></a>
           <a className="button button--quiet" href="#contact"><ChatIcon />{t.hero.connect}</a>
-          {cvUrl ? <a className="button button--cv" href={cvUrl} target="_blank" rel="noreferrer">{t.hero.cv}<span className="download-icon">↓</span></a> : <button className="button button--cv" type="button" disabled title={t.hero.cvNote} aria-describedby="cv-note">{t.hero.cv}<span className="download-icon">↓</span></button>}
+          {cvUrl ? <a className="button button--cv" href="/api/cv" download="Million-Wariso-CV.pdf" onClick={() => trackAnalytics('cv')}>{t.hero.cv}<span className="download-icon">↓</span></a> : <button className="button button--cv" type="button" disabled title={t.hero.cvNote} aria-describedby="cv-note">{t.hero.cv}<span className="download-icon">↓</span></button>}
         </div>{!cvUrl && <p className="cv-note" id="cv-note">{t.hero.cvNote}</p>}</Reveal>
         <Reveal delay={280}><div className="hero-socials"><SocialLinks compact /></div></Reveal>
       </div>
@@ -295,7 +313,7 @@ function ProjectDialog({ project, onClose, total = 7 }) {
     </div>
     <h2>{project.name}</h2><p className="dialog-description">{title}</p>
     <h3 className="dialog-label">{t.projects.technologies}</h3><div className="skill-tags dialog-tags">{project.tags.map((tag) => <span className="skill-tag" key={tag}>{tag}</span>)}</div>
-    {project.demo ? <a className="button button--primary dialog-action" href={project.demo} target="_blank" rel="noreferrer">{t.projects.open}<ArrowIcon diagonal /></a> : <p className="dialog-no-demo">{t.projects.noDemo}</p>}
+    {project.demo ? <a className="button button--primary dialog-action" href={project.demo} target="_blank" rel="noreferrer" onClick={() => trackAnalytics('demo', project.id)}>{t.projects.open}<ArrowIcon diagonal /></a> : <p className="dialog-no-demo">{t.projects.noDemo}</p>}
   </dialog>;
 }
 
@@ -305,16 +323,20 @@ function Projects({ projectsData }) {
   const [selectedProject, setSelectedProject] = useState(null);
   const filters = ['all', 'web', 'ai', 'business', 'dev'];
   const visibleProjects = useMemo(() => filterProjects(projectsData, filter), [projectsData, filter]);
+  const openProject = (project) => {
+    setSelectedProject(project);
+    trackAnalytics('project', project.id);
+  };
   return <section className="section-wrap section-projects" id="projects">
     <div className="projects-heading"><Reveal><SectionHeading eyebrow={t.projects.eyebrow} title={t.projects.title} intro={t.projects.intro} /></Reveal><Reveal delay={80}><span className="project-total"><strong>{String(projectsData.length).padStart(2, '0')}</strong><small>{t.projects.eyebrow}</small></span></Reveal></div>
     <div className="project-filters" role="group" aria-label={t.projects.title}>{filters.map((key) => <button key={key} type="button" className={filter === key ? 'is-active' : ''} aria-pressed={filter === key} onClick={() => setFilter(key)}>{t.projects.filters[key]}</button>)}</div>
     <div className="project-grid">{visibleProjects.map((project, index) => <Reveal key={project.id} delay={(index % 3) * 70}><article className="project-card">
-      <button className={`project-cover project-cover--${project.tone}${getProjectPreviewSrc(project) ? ' has-preview' : ''}`} type="button" onClick={() => setSelectedProject(project)} aria-label={`${t.common.viewDetails}: ${project.name}`}>
+      <button className={`project-cover project-cover--${project.tone}${getProjectPreviewSrc(project) ? ' has-preview' : ''}`} type="button" onClick={() => openProject(project)} aria-label={`${t.common.viewDetails}: ${project.name}`}>
         <ProjectCoverVisual project={project} indexLabel={`${project.number || String(index + 1).padStart(2, '0')} / ${String(projectsData.length).padStart(2, '0')}`} categoryLabel={t.projects.filters[project.category]} />
       </button>
       <div className="project-card-content"><div className="project-title-line"><h3>{project.name}</h3><span className={`project-status project-status--${project.status}`}>{project.status === 'live' ? t.projects.live : project.status === 'development' ? t.projects.development : t.projects.concept}</span></div>
         <p>{language === 'en' ? project.description || t.projects.descriptions[project.id] || '' : t.projects.descriptions[project.id] || project.description || ''}</p><div className="project-tags">{project.tags.slice(0, 4).map((tag) => <span key={tag}>{tag}</span>)}</div>
-        <div className="project-card-footer"><button className="text-action" type="button" onClick={() => setSelectedProject(project)}>{t.common.viewDetails}<ArrowIcon diagonal /></button>{project.demo ? <a className="project-demo" href={project.demo} target="_blank" rel="noreferrer" aria-label={`${project.name} — ${t.projects.open}`}>{t.projects.open}<ArrowIcon diagonal /></a> : <span className="project-demo project-demo--quiet">{t.projects.noDemo}</span>}</div>
+        <div className="project-card-footer"><button className="text-action" type="button" onClick={() => openProject(project)}>{t.common.viewDetails}<ArrowIcon diagonal /></button>{project.demo ? <a className="project-demo" href={project.demo} target="_blank" rel="noreferrer" aria-label={`${project.name} — ${t.projects.open}`} onClick={() => trackAnalytics('demo', project.id)}>{t.projects.open}<ArrowIcon diagonal /></a> : <span className="project-demo project-demo--quiet">{t.projects.noDemo}</span>}</div>
       </div>
     </article></Reveal>)}</div>
     <ProjectDialog project={selectedProject} total={projectsData.length} onClose={() => setSelectedProject(null)} />
@@ -535,6 +557,7 @@ function PortfolioApp() {
   const openChat = (question = '') => window.dispatchEvent(new CustomEvent('milichat-open', { detail: { question } }));
   useEffect(() => {
     let current = true;
+    trackAnalytics('view');
     fetch('/api/content', { credentials: 'same-origin' })
       .then((response) => { if (!response.ok) throw new Error('content_unavailable'); return response.json(); })
       .then((value) => {

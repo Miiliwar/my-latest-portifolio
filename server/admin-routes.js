@@ -16,6 +16,7 @@ import {
 } from './security.js';
 import {
   consumeOAuthNonce,
+  contentWithPublicAssetUrls,
   readPortfolioContent,
   safeDatabaseErrorCode,
   savePortfolioContent,
@@ -23,11 +24,20 @@ import {
 import {
   addKnowledgeFile,
   addKnowledgeNote,
+  classifyTrainingFile,
   deleteKnowledgeSource,
+  ingestKnowledgeFromStorageKey,
   listKnowledgeSources,
   MAX_TRAINING_FILE_BYTES,
 } from './knowledge.js';
-import { getSupabaseBucket, hasSupabaseStorage, uploadStorageObject } from './supabase-storage.js';
+import { readAnalyticsSummary } from './analytics.js';
+import {
+  createSignedStorageUpload,
+  getPublicStorageUrl,
+  getSupabaseBucket,
+  hasSupabaseStorage,
+  uploadStorageObject,
+} from './supabase-storage.js';
 
 const router = express.Router();
 const MAX_PORTRAIT_BYTES = 5 * 1024 * 1024;
@@ -287,7 +297,16 @@ router.get('/content', requireOwner, async (_request, response) => {
   response.setHeader('Cache-Control', 'no-store');
   try {
     const record = await readPortfolioContent();
-    return response.status(200).json({ ...record.content, revision: record.revision });
+    const withUrls = contentWithPublicAssetUrls(record.content);
+    return response.status(200).json({
+      ...record.content,
+      revision: record.revision,
+      assetUrls: {
+        portraitUrl: withUrls.portraitUrl,
+        cvUrl: withUrls.cvUrl,
+        projectImageUrls: Object.fromEntries(withUrls.projects.map((p) => [p.id, p.imageUrl])),
+      },
+    });
   } catch (error) {
     console.error('portfolio_admin_content_read_failed', safeDatabaseErrorCode(error));
     return jsonFailure(response, 503, 'content_store_unavailable');
@@ -307,7 +326,42 @@ router.post('/content', requireOwner, requireSameOrigin, async (request, respons
   }
   if (result.invalid) return response.status(400).json({ error: 'content_invalid', fields: result.errors });
   if (result.conflict) return jsonFailure(response, 409, 'content_revision_conflict');
-  return response.status(200).json({ ...result.content, revision: result.revision });
+  const withUrls = contentWithPublicAssetUrls(result.content);
+  return response.status(200).json({
+    ...result.content,
+    revision: result.revision,
+    assetUrls: {
+      portraitUrl: withUrls.portraitUrl,
+      cvUrl: withUrls.cvUrl,
+      projectImageUrls: Object.fromEntries(withUrls.projects.map((p) => [p.id, p.imageUrl])),
+    },
+  });
+});
+
+router.get('/analytics', requireOwner, async (_request, response) => {
+  response.setHeader('Cache-Control', 'no-store');
+  try {
+    const [analytics, contentRecord, sources] = await Promise.all([
+      readAnalyticsSummary(7),
+      readPortfolioContent(),
+      listKnowledgeSources().catch(() => []),
+    ]);
+    return response.status(200).json({
+      analytics,
+      system: {
+        storage: hasSupabaseStorage() ? 'supabase' : (process.env.MANUS_API_URL ? 'manus' : 'local'),
+        bucket: getSupabaseBucket(),
+        database: process.env.DATABASE_URL ? 'mysql' : (hasSupabaseStorage() ? 'supabase-json' : 'local-json'),
+        geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+        vercel: Boolean(process.env.VERCEL),
+        totalKnowledgeChunks: sources.reduce((sum, item) => sum + (Number(item.chunkCount) || 0), 0),
+        totalKnowledgeSources: sources.length,
+        projectCount: contentRecord.content.projects.length,
+      },
+    });
+  } catch {
+    return jsonFailure(response, 503, 'analytics_unavailable');
+  }
 });
 
 function isImageBytes(type, bytes) {
@@ -353,6 +407,54 @@ async function presignedPutUrl(key) {
   return upload.toString();
 }
 
+router.post('/uploads/presign', requireOwner, requireSameOrigin, async (request, response) => {
+  const kind = request.body?.kind;
+  const contentType = typeof request.body?.contentType === 'string'
+    ? request.body.contentType.split(';', 1)[0].trim().toLowerCase()
+    : '';
+  const filename = typeof request.body?.filename === 'string' ? request.body.filename : '';
+  const size = Number(request.body?.size) || 0;
+
+  if (!['portrait', 'cv', 'project', 'knowledge'].includes(kind)) {
+    return jsonFailure(response, 400, 'upload_kind_invalid');
+  }
+
+  let extension = '';
+  if (kind === 'portrait' || kind === 'project') {
+    if (!IMAGE_TYPES.has(contentType)) return jsonFailure(response, 415, `${kind}_type_invalid`);
+    if (size > MAX_PORTRAIT_BYTES) return jsonFailure(response, 413, `${kind}_too_large`);
+    extension = contentType === 'image/jpeg' ? 'jpg' : contentType.split('/')[1];
+  } else if (kind === 'cv') {
+    if (contentType !== 'application/pdf') return jsonFailure(response, 415, 'cv_type_invalid');
+    if (size > MAX_CV_BYTES) return jsonFailure(response, 413, 'cv_too_large');
+    extension = 'pdf';
+  } else {
+    const classified = classifyTrainingFile(filename, contentType);
+    if (!classified) return jsonFailure(response, 415, 'unsupported_training_file_type');
+    if (size > MAX_TRAINING_FILE_BYTES) return jsonFailure(response, 413, 'training_file_too_large');
+    extension = classified.ext.replace(/^\./, '');
+  }
+
+  if (!hasSupabaseStorage()) {
+    return response.status(200).json({
+      mode: 'direct',
+      uploadUrl: kind === 'knowledge' ? '/api/admin/knowledge/upload' : `/api/admin/uploads/${kind}`,
+    });
+  }
+
+  const key = `public/portfolio/${kind}/${randomUUID()}.${extension}`;
+  try {
+    const signed = await createSignedStorageUpload(key);
+    response.setHeader('Cache-Control', 'no-store');
+    return response.status(200).json({
+      mode: 'supabase-signed',
+      ...signed,
+    });
+  } catch {
+    return jsonFailure(response, 502, 'storage_presign_failed');
+  }
+});
+
 router.post('/uploads/:kind', requireOwner, requireSameOrigin, parseUploadBody, async (request, response) => {
   const kind = request.params.kind;
   if (!['portrait', 'cv', 'project'].includes(kind)) return jsonFailure(response, 400, 'upload_kind_invalid');
@@ -395,7 +497,7 @@ router.post('/uploads/:kind', requireOwner, requireSameOrigin, parseUploadBody, 
       return jsonFailure(response, 502, 'storage_unavailable');
     }
     response.setHeader('Cache-Control', 'no-store');
-    return response.status(201).json({ key, url: `/manus-storage/${key}` });
+    return response.status(201).json({ key, url: getPublicStorageUrl(key) });
   } catch {
     return jsonFailure(response, 502, 'storage_unavailable');
   }
@@ -456,6 +558,26 @@ router.post('/knowledge/upload', requireOwner, requireSameOrigin, parseTrainingU
     const status = code === 'unsupported_training_file_type' ? 415
       : code === 'training_file_too_large' ? 413
         : code === 'training_file_empty' ? 400
+          : 502;
+    return jsonFailure(response, status, code);
+  }
+});
+
+router.post('/knowledge/ingest-key', requireOwner, requireSameOrigin, async (request, response) => {
+  const storageKey = typeof request.body?.key === 'string' ? request.body.key.trim() : '';
+  const filename = typeof request.body?.filename === 'string' ? request.body.filename : '';
+  const mimeType = typeof request.body?.mimeType === 'string' ? request.body.mimeType : '';
+  const title = typeof request.body?.title === 'string' ? request.body.title : '';
+  const notes = typeof request.body?.notes === 'string' ? request.body.notes : '';
+  try {
+    const source = await ingestKnowledgeFromStorageKey({ storageKey, filename, mimeType, title, notes });
+    response.setHeader('Cache-Control', 'no-store');
+    return response.status(201).json({ source });
+  } catch (error) {
+    const code = error?.message || 'knowledge_upload_failed';
+    const status = code === 'unsupported_training_file_type' ? 415
+      : code === 'training_file_too_large' ? 413
+        : code === 'training_file_empty' || code === 'knowledge_storage_key_invalid' ? 400
           : 502;
     return jsonFailure(response, status, code);
   }

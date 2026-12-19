@@ -65,6 +65,34 @@ function safeLocalPath(key) {
   return destination;
 }
 
+export function getPublicStorageUrl(key) {
+  if (!key) return null;
+  if (hasSupabaseStorage()) {
+    const client = getSupabaseClient();
+    const bucket = getSupabaseBucket();
+    const { data } = client.storage.from(bucket).getPublicUrl(key);
+    if (data?.publicUrl) return data.publicUrl;
+  }
+  return `/manus-storage/${key}`;
+}
+
+export async function createSignedStorageUpload(key) {
+  if (!hasSupabaseStorage()) return null;
+  const client = getSupabaseClient();
+  const bucket = getSupabaseBucket();
+  await ensureBucket(client, bucket);
+  const { data, error } = await client.storage.from(bucket).createSignedUploadUrl(key);
+  if (error || !data?.signedUrl) {
+    throw new Error(`supabase_presign_failed: ${error?.message || 'unknown'}`);
+  }
+  return {
+    signedUrl: data.signedUrl,
+    key,
+    url: getPublicStorageUrl(key),
+    bucket,
+  };
+}
+
 export async function uploadStorageObject(key, body, contentType, { upsert = false } = {}) {
   if (hasSupabaseStorage()) {
     const client = getSupabaseClient();
@@ -72,8 +100,7 @@ export async function uploadStorageObject(key, body, contentType, { upsert = fal
     await ensureBucket(client, bucket);
     const { error } = await client.storage.from(bucket).upload(key, body, { contentType, upsert });
     if (error) throw new Error(`supabase_upload_failed: ${error.message}`);
-    const { data } = client.storage.from(bucket).getPublicUrl(key);
-    return { backend: 'supabase', bucket, key, url: data?.publicUrl || `/manus-storage/${key}` };
+    return { backend: 'supabase', bucket, key, url: getPublicStorageUrl(key) };
   }
 
   const destination = safeLocalPath(key);

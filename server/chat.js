@@ -1,5 +1,6 @@
 import { projects as seedProjects, skills as seedSkills, socialLinks } from '../src/data/content.js';
 import en from '../src/i18n/translations/en.js';
+import { recordAnalyticsEvent } from './analytics.js';
 import { initialContent, readPortfolioContent } from './content-store.js';
 import { retrieveKnowledge } from './knowledge.js';
 
@@ -283,6 +284,9 @@ export function createChatHandler({
       const messages = buildMessages(parsed.value, facts, knowledgeMatches);
       const answer = await complete(messages, { parsed: parsed.value, facts, knowledgeMatches });
       const citations = uniqueCitations(knowledgeMatches);
+      if (complete === invokePortfolioModel) {
+        void recordAnalyticsEvent('chat').catch(() => {});
+      }
       return response.status(200).json({ answer, citations });
     } catch {
       console.error('milichat_completion_failed');

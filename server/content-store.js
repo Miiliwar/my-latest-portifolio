@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mysql from 'mysql2/promise';
 import { projects as seedProjects, skills as seedSkills } from '../src/data/content.js';
-import { hasSupabaseStorage, readStorageObject, uploadStorageObject } from './supabase-storage.js';
+import { getPublicStorageUrl, hasSupabaseStorage, readStorageObject, uploadStorageObject } from './supabase-storage.js';
 
 const LOCAL_STORE_PATH = process.env.VERCEL
   ? path.join(os.tmpdir(), 'million-portfolio', 'portfolio-content.json')
@@ -236,19 +236,20 @@ export function validateContent(input) {
     const ids = new Set();
     for (const project of input.projects) {
       if (!onlyFields(project, PROJECT_FIELDS)) { errors.push('project_fields_invalid'); break; }
-      const valid = boundedText(project.id, 48, { required: true }) && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(project.id)
-        && !ids.has(project.id)
-        && PROJECT_CATEGORIES.has(project.category)
-        && PROJECT_STATUSES.has(project.status)
-        && PROJECT_TONES.has(project.tone)
-        && boundedText(project.name, 120, { required: true })
-        && validList(project.tags, 20, 60)
-        && (project.demo === null || (boundedText(project.demo, 500, { required: true }) && isHttpsUrl(project.demo)))
-        && boundedText(project.mark, 30, { required: true })
-        && boundedText(project.kind, 60, { required: true })
-        && boundedText(project.description, 1000)
-        && validAssetKey(project.imageKey, 'project');
-      if (!valid) errors.push('project_invalid');
+      const pErrors = [];
+      if (!boundedText(project.id, 48, { required: true }) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(project.id)) pErrors.push('project_id');
+      else if (ids.has(project.id)) pErrors.push('project_duplicate_id');
+      if (!PROJECT_CATEGORIES.has(project.category)) pErrors.push('project_category');
+      if (!PROJECT_STATUSES.has(project.status)) pErrors.push('project_status');
+      if (!PROJECT_TONES.has(project.tone)) pErrors.push('project_tone');
+      if (!boundedText(project.name, 120, { required: true })) pErrors.push('project_name');
+      if (!validList(project.tags, 20, 60)) pErrors.push('project_tags');
+      if (!(project.demo === null || (boundedText(project.demo, 500, { required: true }) && isHttpsUrl(project.demo)))) pErrors.push('project_demo_https_url');
+      if (!boundedText(project.mark, 30, { required: true })) pErrors.push('project_mark');
+      if (!boundedText(project.kind, 60, { required: true })) pErrors.push('project_kind');
+      if (!boundedText(project.description, 1000)) pErrors.push('project_description');
+      if (!validAssetKey(project.imageKey, 'project')) pErrors.push('project_image');
+      if (pErrors.length) errors.push(...pErrors);
       ids.add(project.id);
     }
   }
@@ -443,10 +444,10 @@ export function contentWithPublicAssetUrls(content) {
     projects: content.projects.map((project, index) => ({
       ...project,
       number: String(index + 1).padStart(2, '0'),
-      imageUrl: project.imageKey ? `/manus-storage/${project.imageKey}` : null,
+      imageUrl: project.imageKey ? getPublicStorageUrl(project.imageKey) : null,
     })),
-    portraitUrl: content.portraitKey ? `/manus-storage/${content.portraitKey}` : null,
-    cvUrl: content.cvKey ? `/manus-storage/${content.cvKey}` : null,
+    portraitUrl: content.portraitKey ? getPublicStorageUrl(content.portraitKey) : null,
+    cvUrl: content.cvKey ? getPublicStorageUrl(content.cvKey) : null,
   };
 }
 

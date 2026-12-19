@@ -8,6 +8,7 @@ import { extractText as extractPdfText } from 'unpdf';
 import * as XLSX from 'xlsx';
 import {
   deleteStorageObject,
+  getPublicStorageUrl,
   hasSupabaseStorage,
   readStorageObject,
   uploadStorageObject,
@@ -220,28 +221,13 @@ export async function listKnowledgeSources() {
   });
 }
 
-export async function addKnowledgeFile({ filename, mimeType, buffer, title = '', notes = '' }) {
-  const classified = classifyTrainingFile(filename, mimeType);
-  if (!classified) {
-    throw new Error('unsupported_training_file_type');
-  }
-  if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
-    throw new Error('training_file_empty');
-  }
-  if (buffer.length > MAX_TRAINING_FILE_BYTES) {
-    throw new Error('training_file_too_large');
-  }
-
+async function indexKnowledgeBuffer({ id, storageKey, storageBackend, storageUrl, buffer, classified, filename, title = '', notes = '' }) {
   const cleanTitle = (title || path.basename(filename, path.extname(filename)) || 'Untitled document').trim().slice(0, 140);
-  const id = randomUUID();
-  const storageKey = `public/portfolio/knowledge/${id}${classified.ext}`;
-  const stored = await uploadStorageObject(storageKey, buffer, classified.mime);
-
   const extracted = await extractKnowledgeText(buffer, classified, { title: cleanTitle, notes });
   const textChunks = chunkText(extracted);
   const effectiveChunks = textChunks.length > 0
     ? textChunks
-    : [`Document "${cleanTitle}" (${classified.kind.toUpperCase()}) stored in ${stored.backend}.`];
+    : [`Document "${cleanTitle}" (${classified.kind.toUpperCase()}) stored in ${storageBackend}.`];
 
   const chunkRecords = [];
   for (let i = 0; i < effectiveChunks.length; i += 1) {
@@ -263,9 +249,9 @@ export async function addKnowledgeFile({ filename, mimeType, buffer, title = '',
     kind: classified.kind,
     mimeType: classified.mime,
     bytes: buffer.length,
-    storageBackend: stored.backend,
+    storageBackend,
     storageKey,
-    storageUrl: stored.url,
+    storageUrl,
     chunkCount: chunkRecords.length,
     hasExtractedText: textChunks.length > 0,
     preview: effectiveChunks[0].slice(0, 220),
@@ -283,6 +269,58 @@ export async function addKnowledgeFile({ filename, mimeType, buffer, title = '',
   });
 
   return sourceRecord;
+}
+
+export async function addKnowledgeFile({ filename, mimeType, buffer, title = '', notes = '' }) {
+  const classified = classifyTrainingFile(filename, mimeType);
+  if (!classified) {
+    throw new Error('unsupported_training_file_type');
+  }
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+    throw new Error('training_file_empty');
+  }
+  if (buffer.length > MAX_TRAINING_FILE_BYTES) {
+    throw new Error('training_file_too_large');
+  }
+
+  const id = randomUUID();
+  const storageKey = `public/portfolio/knowledge/${id}${classified.ext}`;
+  const stored = await uploadStorageObject(storageKey, buffer, classified.mime);
+  return indexKnowledgeBuffer({
+    id,
+    storageKey,
+    storageBackend: stored.backend,
+    storageUrl: stored.url,
+    buffer,
+    classified,
+    filename,
+    title,
+    notes,
+  });
+}
+
+export async function ingestKnowledgeFromStorageKey({ storageKey, filename, mimeType, title = '', notes = '' }) {
+  if (typeof storageKey !== 'string' || !/^public\/portfolio\/knowledge\/[a-f0-9-]{36}\.[a-z0-9]{1,10}$/.test(storageKey)) {
+    throw new Error('knowledge_storage_key_invalid');
+  }
+  const classified = classifyTrainingFile(filename || storageKey, mimeType);
+  if (!classified) throw new Error('unsupported_training_file_type');
+  const object = await readStorageObject(storageKey);
+  if (!object?.buffer || object.buffer.length === 0) throw new Error('training_file_empty');
+  if (object.buffer.length > MAX_TRAINING_FILE_BYTES) throw new Error('training_file_too_large');
+  const idMatch = storageKey.match(/([a-f0-9-]{36})\./);
+  const id = idMatch ? idMatch[1] : randomUUID();
+  return indexKnowledgeBuffer({
+    id,
+    storageKey,
+    storageBackend: hasSupabaseStorage() ? 'supabase' : 'local',
+    storageUrl: getPublicStorageUrl(storageKey),
+    buffer: object.buffer,
+    classified,
+    filename: filename || path.basename(storageKey),
+    title,
+    notes,
+  });
 }
 
 export async function addKnowledgeNote({ title, content }) {

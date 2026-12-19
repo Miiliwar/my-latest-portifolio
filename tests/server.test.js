@@ -26,6 +26,14 @@ test('Express exposes health readiness and rejects invalid chat payloads without
   const sitemapXml = await sitemap.text();
   assert.match(sitemapXml, /<loc>http:\/\/127\.0\.0\.1:\d+\/<\/loc>/);
 
+  const missingAsset = await fetch(`${origin}/manus-storage/public/portfolio/portrait/00000000-0000-0000-0000-000000000000.png`);
+  assert.equal(missingAsset.status, 404);
+
+  const badAnalytics = await fetch(`${origin}/api/analytics`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'invalid' }),
+  });
+  assert.equal(badAnalytics.status, 400);
+
   const chat = await fetch(`${origin}/api/chat`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: '' }),
   });

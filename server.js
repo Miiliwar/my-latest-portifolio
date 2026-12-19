@@ -1,8 +1,10 @@
 import express from 'express';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { adminRoutes } from './server/admin-routes.js';
+import { recordAnalyticsEvent } from './server/analytics.js';
 import { createChatHandler } from './server/chat.js';
 import { contentWithPublicAssetUrls, initializeContentStore, readPortfolioContent, safeDatabaseErrorCode } from './server/content-store.js';
 import { getOrCaptureProjectPreview, validatePreviewUrl } from './server/project-preview.js';
@@ -27,7 +29,9 @@ if (fs.existsSync(envFile)) {
 
 const app = express();
 const outputDirectory = path.join(projectRoot, 'dist');
-const localStorageDirectory = path.join(projectRoot, '.local', 'public', 'portfolio');
+const localStorageDirectory = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'million-portfolio', 'public', 'portfolio')
+  : path.join(projectRoot, '.local', 'public', 'portfolio');
 
 app.disable('x-powered-by');
 app.post('/api/chat', express.json({ limit: '16kb', strict: true }), createChatHandler());
@@ -62,6 +66,36 @@ app.get('/api/project-preview', async (request, response) => {
   }
 });
 
+app.get('/api/cv', async (request, response) => {
+  response.setHeader('Cache-Control', 'no-store');
+  try {
+    const { content } = await readPortfolioContent();
+    if (!content.cvKey) return response.status(404).json({ error: 'cv_not_uploaded' });
+    const inline = request.query.inline === '1';
+    const disposition = `${inline ? 'inline' : 'attachment'}; filename="Million-Wariso-CV.pdf"`;
+    const object = await readStorageObject(content.cvKey);
+    if (object?.buffer) {
+      response.setHeader('Content-Type', 'application/pdf');
+      response.setHeader('Content-Disposition', disposition);
+      return response.status(200).send(object.buffer);
+    }
+    const { cvUrl } = contentWithPublicAssetUrls(content);
+    if (cvUrl && cvUrl.startsWith('https://')) {
+      return response.redirect(302, cvUrl);
+    }
+    return response.status(404).json({ error: 'cv_not_found' });
+  } catch {
+    return response.status(503).json({ error: 'cv_unavailable' });
+  }
+});
+
+app.post('/api/analytics', async (request, response) => {
+  const type = typeof request.body?.type === 'string' ? request.body.type : '';
+  const projectId = typeof request.body?.projectId === 'string' ? request.body.projectId : '';
+  const ok = await recordAnalyticsEvent(type, projectId).catch(() => false);
+  return response.status(ok ? 202 : 400).json({ ok });
+});
+
 app.use('/api/admin', adminRoutes);
 
 app.use('/api', (_request, response) => {
@@ -71,18 +105,24 @@ app.use('/api', (_request, response) => {
 app.get('/manus-storage/public/portfolio/:kind/:file', async (request, response, next) => {
   const { kind, file } = request.params;
   if (!['portrait', 'cv', 'knowledge', 'project', 'project-previews'].includes(kind) || !/^[a-f0-9-]{36,64}\.[a-z0-9]{1,8}$/.test(file)) {
-    return next();
+    return response.status(404).end();
   }
-  if (!hasSupabaseStorage()) return next();
-  try {
-    const object = await readStorageObject(`public/portfolio/${kind}/${file}`);
-    if (!object) return response.status(404).end();
-    response.setHeader('Content-Type', object.contentType);
-    response.setHeader('Cache-Control', 'public, max-age=3600');
-    return response.status(200).send(object.buffer);
-  } catch {
-    return response.status(502).end();
+  const downloadHeader = kind === 'cv' && request.query.download === '1'
+    ? 'attachment; filename="Million-Wariso-CV.pdf"'
+    : null;
+  if (hasSupabaseStorage()) {
+    try {
+      const object = await readStorageObject(`public/portfolio/${kind}/${file}`);
+      if (!object) return response.status(404).end();
+      response.setHeader('Content-Type', object.contentType);
+      if (downloadHeader) response.setHeader('Content-Disposition', downloadHeader);
+      response.setHeader('Cache-Control', 'public, max-age=3600');
+      return response.status(200).send(object.buffer);
+    } catch {
+      return response.status(502).end();
+    }
   }
+  return next();
 });
 function publicRequestOrigin(request) {
   const hostHeader = (request.get('x-forwarded-host') || request.get('host') || '').split(',', 1)[0].trim();
@@ -119,6 +159,7 @@ app.get('/sitemap.xml', (request, response) => {
 });
 
 app.use('/manus-storage/public/portfolio', express.static(localStorageDirectory, { fallthrough: true, maxAge: '1h' }));
+app.use('/manus-storage', (_request, response) => response.status(404).end());
 app.use(express.static(outputDirectory, { index: false, fallthrough: true, maxAge: '1h' }));
 app.use((request, response, next) => {
   if (request.method !== 'GET' && request.method !== 'HEAD') return next();

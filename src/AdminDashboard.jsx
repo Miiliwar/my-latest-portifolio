@@ -2,22 +2,119 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from './i18n/LanguageContext.jsx';
 import { getEffectiveHeroPortraitUrl } from './data/heroPortrait.js';
 
-const emptyProject = () => ({ id: '', category: 'web', name: '', status: 'development', tags: [], demo: null, tone: 'green', mark: '', kind: '', description: '', imageKey: null });
-const emptySkill = () => ({ id: '', name: '', description: '', items: [] });
-const categoryOptions = ['web', 'ai', 'business', 'dev'];
+const emptyProject = () => ({
+  id: '',
+  category: 'web',
+  name: '',
+  status: 'development',
+  tags: [],
+  tagsText: '',
+  demo: '',
+  tone: 'green',
+  mark: '',
+  kind: '',
+  description: '',
+  imageKey: null,
+});
+
+const emptySkill = () => ({
+  id: '',
+  name: '',
+  description: '',
+  items: [],
+  itemsText: '',
+});
+
+const categoryOptions = [
+  ['web', 'Web application'],
+  ['ai', 'AI application'],
+  ['business', 'Business solution'],
+  ['dev', 'In development'],
+];
 const toneOptions = ['violet', 'ochre', 'pink', 'blue', 'green', 'cyan', 'mint'];
-const statusOptions = ['live', 'development', 'concept'];
+const statusOptions = [
+  ['live', 'Live'],
+  ['development', 'In development'],
+  ['concept', 'Initiative / Concept'],
+];
 
 function fieldId(value) {
-  return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
 }
 
-function splitList(value) {
-  return value.split(/[\n,]/).map((item) => item.trim()).filter(Boolean);
+function splitUniqueList(value) {
+  const seen = new Set();
+  const items = [];
+  for (const raw of String(value || '').split(/[\n,]/)) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLocaleLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push(trimmed);
+  }
+  return items;
 }
 
-function assetUrl(key) {
-  return key ? `/manus-storage/${key}` : '';
+function normalizeDemoUrl(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  if (/^https?:\/\//i.test(value)) return value;
+  return `https://${value}`;
+}
+
+function reorderItems(list, fromIndex, toIndex) {
+  if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length) {
+    return list;
+  }
+  const copy = [...list];
+  const [moved] = copy.splice(fromIndex, 1);
+  copy.splice(toIndex, 0, moved);
+  return copy;
+}
+
+function formatErrorMessage(result, fallback) {
+  if (!result || typeof result !== 'object') return fallback;
+  if (result.error === 'content_invalid') {
+    const fields = Array.isArray(result.fields) ? result.fields : [];
+    if (fields.includes('project_demo_https_url')) return 'Demo URL must be a valid https:// URL.';
+    if (fields.includes('project_duplicate_id')) return 'A project with this ID already exists. Choose a unique Project ID.';
+    if (fields.includes('project_id')) return 'Project ID must use lowercase letters, numbers, and hyphens.';
+    return `Please review the highlighted fields: ${fields.join(', ')}.`;
+  }
+  const map = {
+    portrait_type_invalid: 'Hero image must be JPEG, PNG, WebP, or AVIF.',
+    portrait_too_large: 'Hero image exceeds the 5 MB limit.',
+    portrait_content_invalid: 'The selected file is not a valid image.',
+    project_type_invalid: 'Project image must be JPEG, PNG, WebP, or AVIF.',
+    project_too_large: 'Project image exceeds the 5 MB limit.',
+    project_content_invalid: 'The selected file is not a valid image.',
+    cv_type_invalid: 'CV file must be a PDF.',
+    cv_too_large: 'CV file exceeds the 10 MB limit.',
+    cv_content_invalid: 'The selected file is not a valid PDF document.',
+    unsupported_training_file_type: 'Unsupported file type. Upload PDF, DOCX, DOC, TXT, MD, JSON, XLSX, XLS, CSV, or an image.',
+    training_file_too_large: 'Training file exceeds the 15 MB limit.',
+    storage_unavailable: 'Cloud storage is not configured on this server. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.',
+    storage_presign_failed: 'Could not prepare upload to Supabase Storage. Verify your Supabase keys.',
+    owner_login_required: 'Your session expired. Please sign in again.',
+  };
+  return map[result.error] || fallback;
+}
+
+function NavIcon({ name }) {
+  if (name === 'overview') {
+    return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.5" y="2.5" width="6" height="6" rx="1.5" stroke="currentColor" strokeWidth="1.5" /><rect x="11.5" y="2.5" width="6" height="4" rx="1.5" stroke="currentColor" strokeWidth="1.5" /><rect x="11.5" y="9.5" width="6" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.5" /><rect x="2.5" y="11.5" width="6" height="6" rx="1.5" stroke="currentColor" strokeWidth="1.5" /></svg>;
+  }
+  if (name === 'projects') {
+    return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 5.5A2 2 0 0 1 5 3.5h3.5l1.7 2H15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9Z" stroke="currentColor" strokeWidth="1.5" /></svg>;
+  }
+  if (name === 'skills') {
+    return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m7 5-4 5 4 5M13 5l4 5-4 5M11 3.5l-2 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  }
+  if (name === 'knowledge') {
+    return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v14M4 7.5 10 3l6 4.5M5 13l5 4 5-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  }
+  return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="7" r="3.2" stroke="currentColor" strokeWidth="1.5" /><path d="M4 16.5c1.2-2.7 3.4-4 6-4s4.8 1.3 6 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>;
 }
 
 export default function AdminDashboard() {
@@ -26,17 +123,28 @@ export default function AdminDashboard() {
   const [authMode, setAuthMode] = useState('oauth');
   const [localPassword, setLocalPassword] = useState('');
   const [content, setContent] = useState(null);
+  const [assetUrls, setAssetUrls] = useState({ portraitUrl: null, cvUrl: null, projectImageUrls: {} });
   const [revision, setRevision] = useState(0);
-  const [section, setSection] = useState('projects');
+  const [section, setSection] = useState('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [selectedProject, setSelectedProject] = useState('');
   const [selectedSkill, setSelectedSkill] = useState('');
   const [projectDraft, setProjectDraft] = useState(emptyProject);
+  const [projectIdTouched, setProjectIdTouched] = useState(false);
   const [skillDraft, setSkillDraft] = useState(emptySkill);
+  const [skillIdTouched, setSkillIdTouched] = useState(false);
   const [mode, setMode] = useState('edit');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [noticeTone, setNoticeTone] = useState('info');
+  const [dragIndex, setDragIndex] = useState(null);
+  const [dragOverIndex, setDragOverIndex] = useState(null);
+  const [portraitLoadFailed, setPortraitLoadFailed] = useState(false);
+
   const [knowledgeSources, setKnowledgeSources] = useState([]);
   const [knowledgeStatus, setKnowledgeStatus] = useState({ storage: 'local', bucket: 'portfolio-assets', geminiConfigured: false });
+  const [analyticsData, setAnalyticsData] = useState(null);
+  const [systemStatus, setSystemStatus] = useState(null);
   const [fileTitle, setFileTitle] = useState('');
   const [fileNotes, setFileNotes] = useState('');
   const [noteTitle, setNoteTitle] = useState('');
@@ -45,6 +153,11 @@ export default function AdminDashboard() {
   const projectDescription = useMemo(() => t.projects.descriptions || {}, [t]);
   const skillNames = useMemo(() => t.skills.groups || {}, [t]);
   const skillDescriptions = useMemo(() => t.skills.descriptors || {}, [t]);
+
+  const showNotice = (message, tone = 'info') => {
+    setNotice(message);
+    setNoticeTone(tone);
+  };
 
   useEffect(() => {
     document.title = 'Portfolio settings — Million Wariso';
@@ -58,6 +171,16 @@ export default function AdminDashboard() {
     return () => { if (robots?.parentNode) robots.remove(); };
   }, []);
 
+  const applyServerContentPayload = (data) => {
+    const { revision: nextRevision, assetUrls: nextAssetUrls, ...saved } = data;
+    setContent(saved);
+    setRevision(nextRevision);
+    if (nextAssetUrls) setAssetUrls(nextAssetUrls);
+    setPortraitLoadFailed(false);
+    setSelectedProject((current) => current && saved.projects.some((item) => item.id === current) ? current : saved.projects[0]?.id || '');
+    setSelectedSkill((current) => current && saved.skills.some((item) => item.id === current) ? current : saved.skills[0]?.id || '');
+  };
+
   const loadKnowledge = async () => {
     const response = await fetch('/api/admin/knowledge', { credentials: 'same-origin', cache: 'no-store' });
     if (!response.ok) return;
@@ -68,16 +191,20 @@ export default function AdminDashboard() {
     }
   };
 
+  const loadAnalytics = async () => {
+    const response = await fetch('/api/admin/analytics', { credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) return;
+    const data = await response.json().catch(() => null);
+    if (data?.analytics) setAnalyticsData(data.analytics);
+    if (data?.system) setSystemStatus(data.system);
+  };
+
   const loadContent = async () => {
     const response = await fetch('/api/admin/content', { credentials: 'same-origin', cache: 'no-store' });
     if (!response.ok) throw new Error(response.status === 401 ? 'Please sign in again.' : 'The saved content could not be loaded.');
     const data = await response.json();
-    const { revision: nextRevision, ...saved } = data;
-    setContent(saved);
-    setRevision(nextRevision);
-    setSelectedProject((current) => current && saved.projects.some((item) => item.id === current) ? current : saved.projects[0]?.id || '');
-    setSelectedSkill((current) => current && saved.skills.some((item) => item.id === current) ? current : saved.skills[0]?.id || '');
-    await loadKnowledge();
+    applyServerContentPayload(data);
+    await Promise.all([loadKnowledge(), loadAnalytics()]);
   };
 
   useEffect(() => {
@@ -115,7 +242,7 @@ export default function AdminDashboard() {
       .catch((error) => {
         if (current) {
           setAuth('error');
-          setNotice(error?.message || 'The dashboard could not connect to the portfolio service.');
+          showNotice(error?.message || 'The dashboard could not connect to the portfolio service.', 'error');
         }
       });
     const params = new URLSearchParams(window.location.search);
@@ -123,8 +250,8 @@ export default function AdminDashboard() {
     if (status === 'continue') {
       window.history.replaceState(null, '', window.location.pathname);
       window.setTimeout(() => { void startLogin(); }, 0);
-    } else if (status === 'denied') setNotice('This Manus account does not have owner access.');
-    else if (status === 'error') setNotice('Owner sign-in could not be completed. Please try again.');
+    } else if (status === 'denied') showNotice('This Manus account does not have owner access.', 'error');
+    else if (status === 'error') showNotice('Owner sign-in could not be completed. Please try again.', 'error');
     return () => { current = false; };
   }, []);
 
@@ -132,7 +259,18 @@ export default function AdminDashboard() {
     if (!content) return;
     if (mode === 'edit' && selectedProject) {
       const current = content.projects.find((item) => item.id === selectedProject);
-      if (current) setProjectDraft({ ...current, description: current.description || projectDescription[current.id] || '', tags: [...current.tags], imageKey: current.imageKey || null });
+      if (current) {
+        const tags = Array.isArray(current.tags) ? current.tags : [];
+        setProjectDraft({
+          ...current,
+          description: current.description || projectDescription[current.id] || '',
+          demo: current.demo || '',
+          tags,
+          tagsText: tags.join(', '),
+          imageKey: current.imageKey || null,
+        });
+        setProjectIdTouched(true);
+      }
     }
   }, [content, selectedProject, mode, projectDescription]);
 
@@ -140,72 +278,225 @@ export default function AdminDashboard() {
     if (!content) return;
     if (mode === 'edit' && selectedSkill) {
       const current = content.skills.find((item) => item.id === selectedSkill);
-      if (current) setSkillDraft({ ...current, name: current.name || skillNames[current.id] || '', description: current.description || skillDescriptions[current.id] || '', items: [...current.items] });
+      if (current) {
+        const items = Array.isArray(current.items) ? current.items : [];
+        setSkillDraft({
+          ...current,
+          name: current.name || skillNames[current.id] || '',
+          description: current.description || skillDescriptions[current.id] || '',
+          items,
+          itemsText: items.join('\n'),
+        });
+        setSkillIdTouched(true);
+      }
     }
   }, [content, selectedSkill, mode, skillNames, skillDescriptions]);
 
-  const saveContent = async (next, successMessage) => {
-    setBusy(true);
-    setNotice('');
+  const cleanContentPayload = (raw) => ({
+    projects: raw.projects.map(({ number: _number, imageUrl: _imageUrl, tagsText: _tagsText, ...project }) => ({
+      ...project,
+      imageKey: project.imageKey || null,
+    })),
+    skills: raw.skills.map(({ itemsText: _itemsText, ...group }) => group),
+    portraitKey: raw.portraitKey || null,
+    cvKey: raw.cvKey || null,
+  });
+
+  const saveContent = async (next, successMessage, { manageBusy = true } = {}) => {
+    if (manageBusy) setBusy(true);
     try {
       const response = await fetch('/api/admin/content', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revision, content: next }),
+        body: JSON.stringify({ revision, content: cleanContentPayload(next) }),
       });
       const result = await response.json().catch(() => ({}));
       if (response.status === 409) {
         await loadContent();
-        setNotice('Another dashboard session changed the saved content. Latest version reloaded; review it before saving again.');
-        return false;
+        showNotice('Another dashboard session changed the saved content. Latest version reloaded; please try saving again.', 'error');
+        return null;
       }
-      if (!response.ok) throw new Error(result.error === 'content_invalid' ? `Please review the fields: ${(result.fields || []).join(', ')}.` : 'The change could not be saved.');
-      const { revision: nextRevision, ...saved } = result;
-      setRevision(nextRevision);
-      setContent(saved);
-      setNotice(successMessage);
-      return true;
+      if (!response.ok) {
+        throw new Error(formatErrorMessage(result, 'The change could not be saved.'));
+      }
+      applyServerContentPayload(result);
+      showNotice(successMessage, 'success');
+      return result;
     } catch (error) {
-      setNotice(error.message || 'The change could not be saved.');
-      return false;
+      showNotice(error.message || 'The change could not be saved.', 'error');
+      return null;
     } finally {
-      setBusy(false);
+      if (manageBusy) setBusy(false);
     }
+  };
+
+  const uploadViaSignedOrDirect = async (kind, file) => {
+    const presignRes = await fetch('/api/admin/uploads/presign', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kind,
+        filename: file.name,
+        contentType: file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : ''),
+        size: file.size,
+      }),
+    });
+    const presign = await presignRes.json().catch(() => ({}));
+    if (!presignRes.ok) {
+      throw new Error(formatErrorMessage(presign, 'Upload validation failed.'));
+    }
+
+    if (presign.mode === 'supabase-signed' && presign.signedUrl) {
+      const putRes = await fetch(presign.signedUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file,
+      });
+      if (!putRes.ok) {
+        throw new Error('Could not upload file to Supabase Storage.');
+      }
+      return { key: presign.key, url: presign.url, mode: 'supabase-signed' };
+    }
+
+    if (kind === 'knowledge') {
+      return { mode: 'direct-knowledge' };
+    }
+
+    const directRes = await fetch(presign.uploadUrl || `/api/admin/uploads/${kind}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': file.type || (kind === 'cv' ? 'application/pdf' : 'application/octet-stream') },
+      body: file,
+    });
+    if (directRes.status === 413) {
+      throw new Error('File is too large for direct server upload. Connect Supabase Storage for signed uploads up to 15 MB.');
+    }
+    const directResult = await directRes.json().catch(() => ({}));
+    if (!directRes.ok) {
+      throw new Error(formatErrorMessage(directResult, 'The file could not be uploaded.'));
+    }
+    return { key: directResult.key, url: directResult.url, mode: 'direct' };
   };
 
   const beginNewProject = () => {
     setMode('new');
     setSelectedProject('');
     setProjectDraft(emptyProject());
+    setProjectIdTouched(false);
     setSection('projects');
-    setNotice('');
+    setSidebarOpen(false);
+    showNotice('');
   };
 
   const submitProject = async (event) => {
     event.preventDefault();
-    const draft = { ...projectDraft, id: fieldId(projectDraft.id), tags: Array.isArray(projectDraft.tags) ? projectDraft.tags : splitList(projectDraft.tagsText || ''), demo: projectDraft.demo?.trim() || null, imageKey: projectDraft.imageKey || null };
+    const cleanedId = fieldId(projectDraft.id || projectDraft.name);
+    const cleanedName = projectDraft.name.trim();
+    const cleanedMark = projectDraft.mark.trim();
+    const cleanedKind = projectDraft.kind.trim();
+    const cleanedDesc = projectDraft.description.trim();
+    const normalizedDemo = normalizeDemoUrl(projectDraft.demo);
+    const cleanedTags = splitUniqueList(projectDraft.tagsText);
+
+    if (!cleanedId || !cleanedName || !cleanedMark || !cleanedKind || !cleanedDesc) {
+      showNotice('Please fill in project name, ID, cover mark, type label, and description.', 'error');
+      return;
+    }
+    if (mode === 'new' && content.projects.some((item) => item.id === cleanedId)) {
+      showNotice(`Project ID "${cleanedId}" already exists. Change Project ID slightly to make it unique.`, 'error');
+      return;
+    }
+    if (normalizedDemo) {
+      try {
+        const parsed = new URL(normalizedDemo);
+        if (parsed.protocol !== 'https:') throw new Error('https');
+      } catch {
+        showNotice('Demo URL must be a valid https:// address.', 'error');
+        return;
+      }
+    }
+
+    const draft = {
+      id: cleanedId,
+      category: projectDraft.category,
+      name: cleanedName,
+      status: projectDraft.status,
+      tags: cleanedTags,
+      demo: normalizedDemo,
+      tone: projectDraft.tone,
+      mark: cleanedMark,
+      kind: cleanedKind,
+      description: cleanedDesc,
+      imageKey: projectDraft.imageKey || null,
+    };
+
     const nextProjects = mode === 'new'
       ? [...content.projects, draft]
       : content.projects.map((item) => item.id === selectedProject ? draft : item);
-    const saved = await saveContent({ ...content, projects: nextProjects }, mode === 'new' ? 'Project added.' : 'Project saved.');
+
+    const saved = await saveContent(
+      { ...content, projects: nextProjects },
+      mode === 'new' ? `Added "${draft.name}".` : `Saved "${draft.name}".`,
+    );
     if (saved) {
       setSelectedProject(draft.id);
       setMode('edit');
     }
   };
 
+  const deleteProject = async (id, name) => {
+    if (content.projects.length <= 1) {
+      showNotice('At least one project must remain in the portfolio.', 'error');
+      return;
+    }
+    if (!window.confirm(`Remove "${name}" from your portfolio?`)) return;
+    const nextProjects = content.projects.filter((item) => item.id !== id);
+    const saved = await saveContent({ ...content, projects: nextProjects }, `Deleted "${name}".`);
+    if (saved) {
+      setSelectedProject(nextProjects[0]?.id || '');
+      setMode('edit');
+    }
+  };
+
+  const commitProjectOrder = async (fromIndex, toIndex) => {
+    if (fromIndex === null || toIndex === null || fromIndex === toIndex) return;
+    const reordered = reorderItems(content.projects, fromIndex, toIndex);
+    const optimistic = { ...content, projects: reordered };
+    setContent(optimistic);
+    await saveContent(optimistic, 'Project display order updated.');
+  };
+
   const beginNewSkill = () => {
     setMode('new');
     setSelectedSkill('');
     setSkillDraft(emptySkill());
+    setSkillIdTouched(false);
     setSection('skills');
-    setNotice('');
+    setSidebarOpen(false);
+    showNotice('');
   };
 
   const submitSkill = async (event) => {
     event.preventDefault();
-    const draft = { ...skillDraft, id: fieldId(skillDraft.id), items: Array.isArray(skillDraft.items) ? skillDraft.items : splitList(skillDraft.itemsText || '') };
+    const cleanedId = fieldId(skillDraft.id || skillDraft.name);
+    const cleanedName = skillDraft.name.trim();
+    const cleanedItems = splitUniqueList(skillDraft.itemsText);
+    if (!cleanedId || !cleanedName || cleanedItems.length === 0) {
+      showNotice('Please enter a skill group name, ID, and at least one skill.', 'error');
+      return;
+    }
+    if (mode === 'new' && content.skills.some((item) => item.id === cleanedId)) {
+      showNotice(`Skill group ID "${cleanedId}" already exists.`, 'error');
+      return;
+    }
+    const draft = {
+      id: cleanedId,
+      name: cleanedName,
+      description: skillDraft.description.trim(),
+      items: cleanedItems,
+    };
     const nextSkills = mode === 'new'
       ? [...content.skills, draft]
       : content.skills.map((item) => item.id === selectedSkill ? draft : item);
@@ -216,23 +507,55 @@ export default function AdminDashboard() {
     }
   };
 
+  const deleteSkillGroup = async (id, name) => {
+    if (content.skills.length <= 1) {
+      showNotice('At least one skill group must remain in the portfolio.', 'error');
+      return;
+    }
+    if (!window.confirm(`Delete skill group "${name}"?`)) return;
+    const nextSkills = content.skills.filter((item) => item.id !== id);
+    const saved = await saveContent({ ...content, skills: nextSkills }, `Deleted "${name}".`);
+    if (saved) {
+      setSelectedSkill(nextSkills[0]?.id || '');
+      setMode('edit');
+    }
+  };
+
+  const commitSkillOrder = async (fromIndex, toIndex) => {
+    if (fromIndex === null || toIndex === null || fromIndex === toIndex) return;
+    const reordered = reorderItems(content.skills, fromIndex, toIndex);
+    const optimistic = { ...content, skills: reordered };
+    setContent(optimistic);
+    await saveContent(optimistic, 'Skill group order updated.');
+  };
+
   const uploadProjectImage = async (file) => {
     if (!file) return;
     setBusy(true);
-    setNotice('');
+    showNotice('');
     try {
-      const response = await fetch('/api/admin/uploads/project', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': file.type },
-        body: file,
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'The project image could not be uploaded.');
-      updateProject('imageKey', result.key);
-      setNotice('Project cover image uploaded. Click Save project below to publish it.');
+      const uploaded = await uploadViaSignedOrDirect('project', file);
+      setProjectDraft((current) => ({ ...current, imageKey: uploaded.key }));
+      if (mode === 'edit' && selectedProject) {
+        const nextProjects = content.projects.map((item) => (
+          item.id === selectedProject ? { ...item, imageKey: uploaded.key } : item
+        ));
+        const saved = await saveContent({ ...content, projects: nextProjects }, 'Project cover image uploaded & published!', { manageBusy: false });
+        if (saved && uploaded.url) {
+          setAssetUrls((prev) => ({
+            ...prev,
+            projectImageUrls: { ...prev.projectImageUrls, [selectedProject]: uploaded.url },
+          }));
+        }
+      } else {
+        setAssetUrls((prev) => ({
+          ...prev,
+          projectImageUrls: { ...prev.projectImageUrls, __draft: uploaded.url },
+        }));
+        showNotice('Project cover image uploaded. Fill out the project details and click Add project.', 'success');
+      }
     } catch (error) {
-      setNotice(error.message || 'The project image could not be uploaded.');
+      showNotice(error.message || 'The project image could not be uploaded.', 'error');
     } finally {
       setBusy(false);
     }
@@ -241,59 +564,83 @@ export default function AdminDashboard() {
   const uploadAsset = async (kind, file) => {
     if (!file) return;
     setBusy(true);
-    setNotice('');
+    showNotice('');
     try {
-      const response = await fetch(`/api/admin/uploads/${kind}`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': file.type },
-        body: file,
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'The file could not be uploaded.');
+      const uploaded = await uploadViaSignedOrDirect(kind, file);
       const property = kind === 'portrait' ? 'portraitKey' : 'cvKey';
-      setContent((current) => ({ ...current, [property]: result.key }));
-      setNotice(`${kind === 'portrait' ? 'Portrait' : 'CV'} uploaded. Save changes below to publish it.`);
+      const nextContent = { ...content, [property]: uploaded.key };
+      const saved = await saveContent(
+        nextContent,
+        `${kind === 'portrait' ? 'Hero portrait' : 'Downloadable CV'} uploaded & published!`,
+        { manageBusy: false },
+      );
+      if (saved && uploaded.url) {
+        setAssetUrls((prev) => ({
+          ...prev,
+          [kind === 'portrait' ? 'portraitUrl' : 'cvUrl']: uploaded.url,
+        }));
+      }
     } catch (error) {
-      setNotice(error.message || 'The file could not be uploaded.');
+      showNotice(error.message || 'The file could not be uploaded.', 'error');
     } finally {
       setBusy(false);
     }
   };
 
+  const clearProfileAsset = async (kind) => {
+    const property = kind === 'portrait' ? 'portraitKey' : 'cvKey';
+    const nextContent = { ...content, [property]: null };
+    await saveContent(
+      nextContent,
+      kind === 'portrait' ? 'Reverted to default hero portrait.' : 'CV removed from portfolio.',
+    );
+  };
+
   const uploadTrainingFile = async (file) => {
     if (!file) return;
     setBusy(true);
-    setNotice('');
+    showNotice('');
     try {
-      const response = await fetch('/api/admin/knowledge/upload', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/octet-stream',
-          'X-File-Name': encodeURIComponent(file.name),
-          'X-File-Mime': encodeURIComponent(file.type || ''),
-          'X-File-Title': encodeURIComponent(fileTitle.trim()),
-          'X-File-Notes': encodeURIComponent(fileNotes.trim()),
-        },
-        body: file,
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(
-          result.error === 'unsupported_training_file_type'
-            ? 'Unsupported file type. Upload PDF, DOCX/DOC, TXT/MD/JSON, XLSX/XLS/CSV, or PNG/JPG/WebP.'
-            : result.error === 'training_file_too_large'
-              ? 'File exceeds the 15 MB training upload limit.'
-              : 'The training file could not be indexed.',
-        );
+      const prep = await uploadViaSignedOrDirect('knowledge', file);
+      let result;
+      if (prep.mode === 'supabase-signed') {
+        const ingestRes = await fetch('/api/admin/knowledge/ingest-key', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            key: prep.key,
+            filename: file.name,
+            mimeType: file.type || '',
+            title: fileTitle.trim(),
+            notes: fileNotes.trim(),
+          }),
+        });
+        result = await ingestRes.json().catch(() => ({}));
+        if (!ingestRes.ok) throw new Error(formatErrorMessage(result, 'The training file could not be indexed.'));
+      } else {
+        const response = await fetch('/api/admin/knowledge/upload', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-File-Name': encodeURIComponent(file.name),
+            'X-File-Mime': encodeURIComponent(file.type || ''),
+            'X-File-Title': encodeURIComponent(fileTitle.trim()),
+            'X-File-Notes': encodeURIComponent(fileNotes.trim()),
+          },
+          body: file,
+        });
+        result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(formatErrorMessage(result, 'The training file could not be indexed.'));
       }
+
       setFileTitle('');
       setFileNotes('');
-      await loadKnowledge();
-      setNotice(`Trained "${result.source?.title || file.name}" (${result.source?.chunkCount || 1} chunks).`);
+      await Promise.all([loadKnowledge(), loadAnalytics()]);
+      showNotice(`Trained "${result.source?.title || file.name}" (${result.source?.chunkCount || 1} chunks).`, 'success');
     } catch (error) {
-      setNotice(error.message || 'The training file could not be indexed.');
+      showNotice(error.message || 'The training file could not be indexed.', 'error');
     } finally {
       setBusy(false);
     }
@@ -303,7 +650,7 @@ export default function AdminDashboard() {
     event.preventDefault();
     if (!noteTitle.trim() || !noteContent.trim() || busy) return;
     setBusy(true);
-    setNotice('');
+    showNotice('');
     try {
       const response = await fetch('/api/admin/knowledge/note', {
         method: 'POST',
@@ -315,10 +662,10 @@ export default function AdminDashboard() {
       if (!response.ok) throw new Error('The knowledge entry could not be saved.');
       setNoteTitle('');
       setNoteContent('');
-      await loadKnowledge();
-      setNotice(`Saved knowledge note "${result.source?.title || noteTitle.trim()}".`);
+      await Promise.all([loadKnowledge(), loadAnalytics()]);
+      showNotice(`Saved knowledge note "${result.source?.title || noteTitle.trim()}".`, 'success');
     } catch (error) {
-      setNotice(error.message || 'The knowledge entry could not be saved.');
+      showNotice(error.message || 'The knowledge entry could not be saved.', 'error');
     } finally {
       setBusy(false);
     }
@@ -327,23 +674,21 @@ export default function AdminDashboard() {
   const removeKnowledgeSource = async (id, title) => {
     if (busy) return;
     setBusy(true);
-    setNotice('');
+    showNotice('');
     try {
       const response = await fetch(`/api/admin/knowledge/${id}`, {
         method: 'DELETE',
         credentials: 'same-origin',
       });
       if (!response.ok) throw new Error('The knowledge source could not be deleted.');
-      await loadKnowledge();
-      setNotice(`Removed "${title}" from AI training knowledge.`);
+      await Promise.all([loadKnowledge(), loadAnalytics()]);
+      showNotice(`Removed "${title}" from AI training knowledge.`, 'success');
     } catch (error) {
-      setNotice(error.message || 'The knowledge source could not be deleted.');
+      showNotice(error.message || 'The knowledge source could not be deleted.', 'error');
     } finally {
       setBusy(false);
     }
   };
-
-  const saveAssets = async () => saveContent(content, 'Profile assets saved.');
 
   const startLogin = async () => {
     if (window.top !== window) {
@@ -354,14 +699,14 @@ export default function AdminDashboard() {
       } catch {
         loginWindow = null;
       }
-      setNotice(loginWindow
+      showNotice(loginWindow
         ? 'Sign-in opened in a new tab. Complete it there to manage the portfolio.'
         : 'Your browser blocked the sign-in tab. Allow pop-ups for this site and try again.');
       return;
     }
 
     setBusy(true);
-    setNotice('');
+    showNotice('');
     try {
       const response = await fetch('/api/admin/oauth/start', {
         method: 'POST',
@@ -373,7 +718,7 @@ export default function AdminDashboard() {
       if (!response.ok || !result.authorizationUrl) throw new Error(result.error === 'owner_login_not_configured' ? 'Owner sign-in is not configured on the server.' : 'Sign-in could not be started.');
       window.location.assign(result.authorizationUrl);
     } catch (error) {
-      setNotice(error.message || 'Sign-in could not be started.');
+      showNotice(error.message || 'Sign-in could not be started.', 'error');
       setBusy(false);
     }
   };
@@ -382,7 +727,7 @@ export default function AdminDashboard() {
     event.preventDefault();
     if (!localPassword || busy) return;
     setBusy(true);
-    setNotice('');
+    showNotice('');
     try {
       const response = await fetch('/api/admin/auth/login', {
         method: 'POST',
@@ -402,7 +747,7 @@ export default function AdminDashboard() {
       await loadContent();
       setAuth('owner');
     } catch (error) {
-      setNotice(error.message || 'Sign-in failed.');
+      showNotice(error.message || 'Sign-in failed.', 'error');
     } finally {
       setBusy(false);
     }
@@ -422,68 +767,361 @@ export default function AdminDashboard() {
   const updateProject = (key, value) => setProjectDraft((current) => ({ ...current, [key]: value }));
   const updateSkill = (key, value) => setSkillDraft((current) => ({ ...current, [key]: value }));
 
-  return <main className="admin-shell">
-    <header className="admin-header">
-      <a className="brand" href="/" aria-label="Return to Million Wariso portfolio"><img className="brand-logo" src="/brand-logo.png" alt="MW — million.wariso // full-stack · ai engineer" /></a>
-      {auth === 'owner' && <button className="admin-button admin-button--quiet" type="button" onClick={signOut} disabled={busy}>Sign out</button>}
-    </header>
-    <div className="admin-content">
-      <div className="admin-heading"><span className="eyebrow"><span className="eyebrow-dot" />OWNER WORKSPACE</span><h1>Portfolio settings</h1><p>Manage the selected projects, skills, and files shown on your public portfolio.</p></div>
+  const portraitPreviewSrc = portraitLoadFailed
+    ? getEffectiveHeroPortraitUrl(null)
+    : getEffectiveHeroPortraitUrl(content?.portraitKey ? (assetUrls.portraitUrl || `/manus-storage/${content.portraitKey}`) : null);
 
-      {auth === 'checking' && <div className="admin-panel" role="status">Checking owner session…</div>}
-      {auth === 'error' && <div className="admin-panel"><p role="alert">{notice || 'The dashboard could not connect to the portfolio service.'}</p><button className="admin-button admin-button--primary" type="button" onClick={() => window.location.reload()}>Try again</button></div>}
-      {auth === 'logged-out' && <section className="admin-login admin-panel" aria-labelledby="admin-login-title">
-        <span className="admin-login-mark">MW</span>
-        {authMode === 'local' ? <>
-          <h2 id="admin-login-title">Local owner sign-in</h2>
-          <p>Enter the password configured in <code>PORTFOLIO_ADMIN_PASSWORD</code> in your local <code>.env</code> file.</p>
-          <form className="admin-login-form" onSubmit={submitLocalLogin}>
-            <label>Admin password<input type="password" autoComplete="current-password" required value={localPassword} onChange={(event) => setLocalPassword(event.target.value)} /></label>
-            <button className="admin-button admin-button--primary" type="submit" disabled={busy || !localPassword}>{busy ? 'Signing in…' : 'Sign in'}</button>
-          </form>
-        </> : authMode === 'unconfigured' ? <>
-          <h2 id="admin-login-title">Sign-in not configured</h2>
-          <p>Set <code>PORTFOLIO_ADMIN_PASSWORD</code> in <code>.env</code> (or in your Vercel Project Settings → Environment Variables), or configure Manus OAuth environment variables on the server.</p>
-        </> : <>
-          <h2 id="admin-login-title">Sign in with Manus</h2>
-          <p>Use the Manus account that owns this portfolio. No separate dashboard password is used.</p>
-          <button className="admin-button admin-button--primary" type="button" onClick={startLogin} disabled={busy}>{busy ? 'Connecting…' : 'Continue with Manus'}<span aria-hidden="true">↗</span></button>
-        </>}
-        {notice && <p className="admin-notice" role="status">{notice}</p>}
-      </section>}
+  const projectDraftPreviewSrc = projectDraft.imageKey
+    ? (mode === 'new'
+      ? (assetUrls.projectImageUrls?.__draft || `/manus-storage/${projectDraft.imageKey}`)
+      : (assetUrls.projectImageUrls?.[selectedProject] || `/manus-storage/${projectDraft.imageKey}`))
+    : (normalizeDemoUrl(projectDraft.demo)
+      ? `/api/project-preview?url=${encodeURIComponent(normalizeDemoUrl(projectDraft.demo))}`
+      : '');
 
-      {auth === 'owner' && content && <>
-        <div className="admin-summary"><div><span className="admin-summary-number">{String(content.projects.length).padStart(2, '0')}</span><span>projects</span></div><div><span className="admin-summary-number">{String(content.skills.length).padStart(2, '0')}</span><span>skill groups</span></div><div><span className="admin-summary-number">{String(knowledgeSources.length).padStart(2, '0')}</span><span>AI sources</span></div><div><span className="admin-summary-number">{content.cvKey ? '01' : '00'}</span><span>CV</span></div></div>
-        <nav className="admin-tabs" aria-label="Dashboard sections">{[['projects', 'Projects'], ['skills', 'Skills'], ['knowledge', 'AI Training'], ['assets', 'Profile files']].map(([key, label]) => <button type="button" key={key} className={section === key ? 'is-active' : ''} aria-current={section === key ? 'page' : undefined} onClick={() => { setSection(key); setMode('edit'); setNotice(''); }}>{label}</button>)}</nav>
-        {notice && <p className="admin-notice admin-notice--wide" role="status">{notice}</p>}
+  const analyticsSeries = analyticsData?.series || [];
+  const maxDailyMetric = Math.max(1, ...analyticsSeries.map((day) => Math.max(day.views, day.chats, day.projectClicks)));
+  const categoryBreakdown = useMemo(() => {
+    if (!content) return [];
+    const total = Math.max(1, content.projects.length);
+    return categoryOptions.map(([key, label]) => {
+      const count = content.projects.filter((p) => p.category === key).length;
+      return { key, label, count, pct: Math.round((count / total) * 100) };
+    });
+  }, [content]);
 
-        {section === 'projects' && <section className="admin-workspace" aria-labelledby="project-editor-title">
-          <aside className="admin-list"><div className="admin-list-heading"><div><span className="micro-label">PORTFOLIO</span><h2>Projects</h2></div><button type="button" className="admin-add" onClick={beginNewProject} aria-label="Add a project">+</button></div>
-            {content.projects.map((project) => <button key={project.id} className={`admin-list-item${mode === 'edit' && selectedProject === project.id ? ' is-active' : ''}`} type="button" onClick={() => { setMode('edit'); setSelectedProject(project.id); setNotice(''); }}><span className="admin-list-index">{project.number || String(content.projects.indexOf(project) + 1).padStart(2, '0')}</span><span><strong>{project.name}</strong><small>{project.category} · {project.status}</small></span></button>)}
-          </aside>
-          <form className="admin-editor" onSubmit={submitProject}>
-            <div className="admin-editor-heading"><div><span className="micro-label">{mode === 'new' ? 'NEW ENTRY' : `PROJECT / ${projectDraft.id || '—'}`}</span><h2 id="project-editor-title">{mode === 'new' ? 'Add a project' : 'Edit project'}</h2></div><span className="admin-draft-badge">{mode === 'new' ? 'DRAFT' : 'SAVED'}</span></div>
-            <div className="admin-field-grid">
-              <label>Project name<input required maxLength="120" value={projectDraft.name} onChange={(event) => { updateProject('name', event.target.value); if (mode === 'new' && !projectDraft.id) updateProject('id', fieldId(event.target.value)); }} /></label>
-              <label>Project ID<input required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxLength="48" value={projectDraft.id} onChange={(event) => updateProject('id', event.target.value)} /><small>Lowercase letters, numbers, and hyphens.</small></label>
-              <label>Category<select value={projectDraft.category} onChange={(event) => updateProject('category', event.target.value)}>{categoryOptions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-              <label>Status<select value={projectDraft.status} onChange={(event) => updateProject('status', event.target.value)}>{statusOptions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-              <label>Cover tone<select value={projectDraft.tone} onChange={(event) => updateProject('tone', event.target.value)}>{toneOptions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-              <label>Cover mark<input required maxLength="30" value={projectDraft.mark} onChange={(event) => updateProject('mark', event.target.value)} /></label>
-              <label>Project type label<input required maxLength="60" value={projectDraft.kind} onChange={(event) => updateProject('kind', event.target.value)} /></label>
-              <label>Demo URL<input type="url" placeholder="https://…" value={projectDraft.demo || ''} onChange={(event) => updateProject('demo', event.target.value)} /></label>
+  const topProjects = useMemo(() => {
+    if (!content) return [];
+    const clicks = analyticsData?.projectClicks || {};
+    return [...content.projects]
+      .map((p) => ({ ...p, clicks: Number(clicks[p.id]) || 0 }))
+      .sort((a, b) => b.clicks - a.clicks)
+      .slice(0, 5);
+  }, [content, analyticsData]);
+
+  const navItems = [
+    { id: 'overview', label: 'Analytics & Overview', badge: null },
+    { id: 'projects', label: 'Projects', badge: content ? String(content.projects.length) : null },
+    { id: 'skills', label: 'Skills', badge: content ? String(content.skills.length) : null },
+    { id: 'knowledge', label: 'AI Training', badge: String(knowledgeSources.length) },
+    { id: 'assets', label: 'Profile & CV', badge: content?.cvKey ? 'PDF' : null },
+  ];
+
+  if (auth !== 'owner' || !content) {
+    return <main className="admin-shell">
+      <header className="admin-header">
+        <a className="brand" href="/" aria-label="Return to Million Wariso portfolio"><img className="brand-logo" src="/brand-logo.png" alt="MW — million.wariso // full-stack · ai engineer" /></a>
+      </header>
+      <div className="admin-content">
+        <div className="admin-heading"><span className="eyebrow"><span className="eyebrow-dot" />OWNER WORKSPACE</span><h1>Portfolio settings</h1><p>Manage projects, analytics, AI training data, and files shown on your public portfolio.</p></div>
+        {auth === 'checking' && <div className="admin-panel" role="status">Checking owner session…</div>}
+        {auth === 'error' && <div className="admin-panel"><p role="alert">{notice || 'The dashboard could not connect to the portfolio service.'}</p><button className="admin-button admin-button--primary" type="button" onClick={() => window.location.reload()}>Try again</button></div>}
+        {auth === 'logged-out' && <section className="admin-login admin-panel" aria-labelledby="admin-login-title">
+          <span className="admin-login-mark">MW</span>
+          {authMode === 'local' ? <>
+            <h2 id="admin-login-title">Owner sign-in</h2>
+            <p>Enter the admin password configured in <code>PORTFOLIO_ADMIN_PASSWORD</code>.</p>
+            <form className="admin-login-form" onSubmit={submitLocalLogin}>
+              <label>Admin password<input type="password" autoComplete="current-password" required value={localPassword} onChange={(event) => setLocalPassword(event.target.value)} /></label>
+              <button className="admin-button admin-button--primary" type="submit" disabled={busy || !localPassword}>{busy ? 'Signing in…' : 'Sign in'}</button>
+            </form>
+          </> : authMode === 'unconfigured' ? <>
+            <h2 id="admin-login-title">Sign-in not configured</h2>
+            <p>Set <code>PORTFOLIO_ADMIN_PASSWORD</code> in <code>.env</code> (or in Vercel Project Settings → Environment Variables), or configure Manus OAuth on the server.</p>
+          </> : <>
+            <h2 id="admin-login-title">Sign in with Manus</h2>
+            <p>Use the Manus account that owns this portfolio. No separate dashboard password is used.</p>
+            <button className="admin-button admin-button--primary" type="button" onClick={startLogin} disabled={busy}>{busy ? 'Connecting…' : 'Continue with Manus'}<span aria-hidden="true">↗</span></button>
+          </>}
+          {notice && <p className="admin-notice admin-notice--error" role="status">{notice}</p>}
+        </section>}
+      </div>
+    </main>;
+  }
+
+  return <div className="admin-shell admin-shell--dashboard">
+    <aside className={`admin-sidebar${sidebarOpen ? ' is-open' : ''}`} aria-label="Dashboard navigation">
+      <div className="admin-sidebar-top">
+        <a className="brand" href="/" aria-label="Return to Million Wariso portfolio">
+          <img className="brand-logo" src="/brand-logo.png" alt="MW — million.wariso // full-stack · ai engineer" />
+        </a>
+        <button className="admin-sidebar-close" type="button" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)}>×</button>
+      </div>
+
+      <span className="micro-label admin-sidebar-label">OWNER WORKSPACE</span>
+      <nav className="admin-sidebar-nav">
+        {navItems.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`admin-nav-item${section === item.id ? ' is-active' : ''}`}
+            aria-current={section === item.id ? 'page' : undefined}
+            onClick={() => { setSection(item.id); setMode('edit'); setSidebarOpen(false); showNotice(''); }}
+          >
+            <span className="admin-nav-left"><NavIcon name={item.id} /><span>{item.label}</span></span>
+            {item.badge !== null && <span className="admin-nav-badge">{item.badge}</span>}
+          </button>
+        ))}
+      </nav>
+
+      <div className="admin-sidebar-footer">
+        <div className="admin-env-status">
+          <span className={`admin-status-pill${knowledgeStatus.storage === 'supabase' ? ' is-ready' : ''}`}>
+            {knowledgeStatus.storage === 'supabase' ? 'SUPABASE CONNECTED' : 'LOCAL STORAGE ONLY'}
+          </span>
+          <span className={`admin-status-pill${knowledgeStatus.geminiConfigured ? ' is-ready' : ''}`}>
+            {knowledgeStatus.geminiConfigured ? 'GEMINI AI ACTIVE' : 'AI FALLBACK MODE'}
+          </span>
+        </div>
+        <div className="admin-sidebar-links">
+          <a className="admin-button admin-button--quiet" href="/" target="_blank" rel="noreferrer">View Portfolio ↗</a>
+          <button className="admin-button admin-button--quiet" type="button" onClick={signOut} disabled={busy}>Sign out</button>
+        </div>
+      </div>
+    </aside>
+
+    {sidebarOpen && <div className="admin-sidebar-backdrop" onClick={() => setSidebarOpen(false)} aria-hidden="true" />}
+
+    <main className="admin-main">
+      <header className="admin-topbar">
+        <div className="admin-topbar-left">
+          <button className="admin-menu-btn" type="button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}>☰</button>
+          <div>
+            <span className="micro-label">PORTFOLIO ADMIN · REVISION #{revision}</span>
+            <h1>{navItems.find((i) => i.id === section)?.label || 'Portfolio settings'}</h1>
+          </div>
+        </div>
+        <div className="admin-topbar-actions">
+          <button type="button" className="admin-button admin-button--quiet" onClick={beginNewProject}>+ New Project</button>
+          <a className="admin-button admin-button--primary" href="/" target="_blank" rel="noreferrer">Live Site ↗</a>
+        </div>
+      </header>
+
+      {systemStatus?.vercel && systemStatus.storage !== 'supabase' && (
+        <div className="admin-warning-banner" role="alert">
+          <strong>Supabase Storage is not configured in Vercel Environment Variables.</strong> Add <code>SUPABASE_URL</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>, and <code>GEMINI_API_KEY</code> in Vercel → Settings → Environment Variables, then redeploy so uploads, projects, and CV persist across requests.
+        </div>
+      )}
+
+      {notice && (
+        <p className={`admin-notice admin-notice--wide${noticeTone === 'error' ? ' is-error' : ''}`} role="status">
+          {notice}
+        </p>
+      )}
+
+      {section === 'overview' && (
+        <section className="admin-overview" aria-label="Portfolio analytics and overview">
+          <div className="admin-summary">
+            <div className="admin-kpi">
+              <span className="micro-label">PORTFOLIO VIEWS</span>
+              <span className="admin-summary-number">{analyticsData?.totalViews ?? 0}</span>
+              <small>Tracked visitor page loads</small>
             </div>
+            <div className="admin-kpi">
+              <span className="micro-label">ASK MIILI AI CHATS</span>
+              <span className="admin-summary-number">{analyticsData?.totalChats ?? 0}</span>
+              <small>{knowledgeSources.length} trained sources · {systemStatus?.totalKnowledgeChunks ?? 0} chunks</small>
+            </div>
+            <div className="admin-kpi">
+              <span className="micro-label">PROJECT CLICKS</span>
+              <span className="admin-summary-number">{analyticsData?.totalProjectClicks ?? 0}</span>
+              <small>{content.projects.filter((p) => p.status === 'live').length} live · {content.projects.length} total</small>
+            </div>
+            <div className="admin-kpi">
+              <span className="micro-label">CV DOWNLOADS</span>
+              <span className="admin-summary-number">{analyticsData?.totalCvDownloads ?? 0}</span>
+              <small>{content.cvKey ? 'PDF active & downloadable' : 'No CV uploaded yet'}</small>
+            </div>
+          </div>
+
+          <div className="admin-analytics-grid">
+            <article className="admin-panel admin-chart-card">
+              <div className="admin-card-head">
+                <div>
+                  <span className="micro-label">LAST 7 DAYS</span>
+                  <h2>Traffic &amp; AI Activity</h2>
+                </div>
+                <div className="admin-chart-legend">
+                  <span><i className="dot-views" />Views</span>
+                  <span><i className="dot-projects" />Projects</span>
+                  <span><i className="dot-chats" />AI Chats</span>
+                </div>
+              </div>
+              <div className="admin-bar-chart" role="img" aria-label="7-day portfolio views, project clicks, and AI chats">
+                {analyticsSeries.map((day) => (
+                  <div className="admin-bar-col" key={day.date} title={`${day.date}: ${day.views} views, ${day.projectClicks} project clicks, ${day.chats} AI chats`}>
+                    <div className="admin-bar-group">
+                      <span className="admin-bar admin-bar--views" style={{ height: `${Math.max(4, Math.round((day.views / maxDailyMetric) * 100))}%` }} />
+                      <span className="admin-bar admin-bar--projects" style={{ height: `${Math.max(4, Math.round((day.projectClicks / maxDailyMetric) * 100))}%` }} />
+                      <span className="admin-bar admin-bar--chats" style={{ height: `${Math.max(4, Math.round((day.chats / maxDailyMetric) * 100))}%` }} />
+                    </div>
+                    <small>{day.label}</small>
+                  </div>
+                ))}
+              </div>
+            </article>
+
+            <article className="admin-panel">
+              <div className="admin-card-head">
+                <div>
+                  <span className="micro-label">PORTFOLIO MIX</span>
+                  <h2>Projects by Category</h2>
+                </div>
+              </div>
+              <div className="admin-category-bars">
+                {categoryBreakdown.map((item) => (
+                  <div className="admin-category-row" key={item.key}>
+                    <div className="admin-category-meta">
+                      <span>{item.label}</span>
+                      <strong>{item.count} ({item.pct}%)</strong>
+                    </div>
+                    <div className="admin-progress-track">
+                      <span style={{ width: `${item.pct}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </article>
+
+            <article className="admin-panel">
+              <div className="admin-card-head">
+                <div>
+                  <span className="micro-label">ENGAGEMENT</span>
+                  <h2>Top Projects</h2>
+                </div>
+                <button type="button" className="admin-link-button" onClick={() => setSection('projects')}>Manage order →</button>
+              </div>
+              <div className="admin-top-list">
+                {topProjects.map((project, index) => (
+                  <div className="admin-top-row" key={project.id}>
+                    <span className="admin-list-index">{String(index + 1).padStart(2, '0')}</span>
+                    <div className="admin-top-info">
+                      <strong>{project.name}</strong>
+                      <small>{project.category} · {project.status}</small>
+                    </div>
+                    <span className="admin-draft-badge">{project.clicks} clicks</span>
+                  </div>
+                ))}
+              </div>
+            </article>
+
+            <article className="admin-panel">
+              <div className="admin-card-head">
+                <div>
+                  <span className="micro-label">SYSTEM HEALTH</span>
+                  <h2>Connected Services</h2>
+                </div>
+              </div>
+              <ul className="admin-health-list">
+                <li><span>Storage backend</span><strong>{knowledgeStatus.storage === 'supabase' ? `Supabase (${knowledgeStatus.bucket})` : 'Local disk'}</strong></li>
+                <li><span>Content persistence</span><strong>{systemStatus?.database || 'local-json'}</strong></li>
+                <li><span>Ask Miili AI engine</span><strong>{knowledgeStatus.geminiConfigured ? 'Gemini RAG Active' : 'Grounded Fallback'}</strong></li>
+                <li><span>Total skills listed</span><strong>{content.skills.reduce((sum, g) => sum + g.items.length, 0)} across {content.skills.length} groups</strong></li>
+              </ul>
+              <div className="admin-quick-actions">
+                <button type="button" className="admin-button admin-button--primary" onClick={beginNewProject}>+ Add Project</button>
+                <button type="button" className="admin-button admin-button--quiet" onClick={() => setSection('knowledge')}>Train AI</button>
+                <button type="button" className="admin-button admin-button--quiet" onClick={() => setSection('assets')}>Upload CV / Photo</button>
+              </div>
+            </article>
+          </div>
+        </section>
+      )}
+
+      {section === 'projects' && (
+        <section className="admin-workspace" aria-labelledby="project-editor-title">
+          <aside className="admin-list">
+            <div className="admin-list-heading">
+              <div><span className="micro-label">DRAG TO REORDER</span><h2>Projects</h2></div>
+              <button type="button" className="admin-add" onClick={beginNewProject} aria-label="Add a project" title="Add new project">+</button>
+            </div>
+            <div className="admin-sortable-list">
+              {content.projects.map((project, index) => (
+                <div
+                  key={project.id}
+                  draggable={!busy}
+                  onDragStart={(event) => {
+                    setDragIndex(index);
+                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.setData('text/plain', String(index));
+                  }}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    if (dragOverIndex !== index) setDragOverIndex(index);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverIndex === index) setDragOverIndex(null);
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const from = dragIndex !== null ? dragIndex : Number(event.dataTransfer.getData('text/plain'));
+                    setDragIndex(null);
+                    setDragOverIndex(null);
+                    if (Number.isInteger(from)) void commitProjectOrder(from, index);
+                  }}
+                  onDragEnd={() => {
+                    setDragIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  className={`admin-sortable-row${dragOverIndex === index ? ' is-drag-over' : ''}${dragIndex === index ? ' is-dragging' : ''}`}
+                >
+                  <span className="admin-drag-handle" title="Drag to reorder" aria-hidden="true">⋮⋮</span>
+                  <button
+                    className={`admin-list-item${mode === 'edit' && selectedProject === project.id ? ' is-active' : ''}`}
+                    type="button"
+                    onClick={() => { setMode('edit'); setSelectedProject(project.id); showNotice(''); }}
+                  >
+                    <span className="admin-list-index">{String(index + 1).padStart(2, '0')}</span>
+                    <span><strong>{project.name}</strong><small>{project.category} · {project.status}</small></span>
+                  </button>
+                  <div className="admin-reorder-arrows">
+                    <button type="button" aria-label={`Move ${project.name} up`} disabled={busy || index === 0} onClick={() => void commitProjectOrder(index, index - 1)}>↑</button>
+                    <button type="button" aria-label={`Move ${project.name} down`} disabled={busy || index === content.projects.length - 1} onClick={() => void commitProjectOrder(index, index + 1)}>↓</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </aside>
+
+          <form className="admin-editor" onSubmit={submitProject}>
+            <div className="admin-editor-heading">
+              <div>
+                <span className="micro-label">{mode === 'new' ? 'NEW ENTRY' : `PROJECT / ${projectDraft.id || '—'}`}</span>
+                <h2 id="project-editor-title">{mode === 'new' ? 'Add a new project' : 'Edit project'}</h2>
+              </div>
+              <div className="admin-editor-badges">
+                <span className="admin-draft-badge">{mode === 'new' ? 'DRAFT' : 'SAVED'}</span>
+                {mode === 'edit' && selectedProject && (
+                  <button type="button" className="admin-danger-link" disabled={busy} onClick={() => void deleteProject(selectedProject, projectDraft.name || selectedProject)}>
+                    Delete
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="admin-field-grid">
+              <label>Project name<input required maxLength="120" value={projectDraft.name} onChange={(event) => { const val = event.target.value; setProjectDraft((cur) => ({ ...cur, name: val, id: mode === 'new' && !projectIdTouched ? fieldId(val) : cur.id })); }} /></label>
+              <label>Project ID<input required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxLength="48" value={projectDraft.id} onChange={(event) => { setProjectIdTouched(true); updateProject('id', event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-')); }} /><small>Lowercase letters, numbers, and hyphens.</small></label>
+              <label>Category<select value={projectDraft.category} onChange={(event) => updateProject('category', event.target.value)}>{categoryOptions.map(([val, label]) => <option key={val} value={val}>{label}</option>)}</select></label>
+              <label>Status<select value={projectDraft.status} onChange={(event) => updateProject('status', event.target.value)}>{statusOptions.map(([val, label]) => <option key={val} value={val}>{label}</option>)}</select></label>
+              <label>Cover tone<select value={projectDraft.tone} onChange={(event) => updateProject('tone', event.target.value)}>{toneOptions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+              <label>Cover mark<input required maxLength="30" placeholder="e.g. OSU, BATU, AI" value={projectDraft.mark} onChange={(event) => updateProject('mark', event.target.value)} /></label>
+              <label>Project type label<input required maxLength="60" placeholder="e.g. AI / KNOWLEDGE" value={projectDraft.kind} onChange={(event) => updateProject('kind', event.target.value)} /></label>
+              <label>Demo URL<input type="text" placeholder="https://…" value={projectDraft.demo || ''} onChange={(event) => updateProject('demo', event.target.value)} /></label>
+            </div>
+
             <label className="admin-full-field">Description<textarea required rows="4" maxLength="1000" value={projectDraft.description} onChange={(event) => updateProject('description', event.target.value)} /></label>
-            <label className="admin-full-field">Technology tags<textarea rows="3" maxLength="1200" value={Array.isArray(projectDraft.tags) ? projectDraft.tags.join(', ') : projectDraft.tagsText || ''} onChange={(event) => updateProject('tags', splitList(event.target.value))} /><small>Separate tags with commas or new lines; up to 20.</small></label>
+            <label className="admin-full-field">Technology tags<textarea rows="3" maxLength="1200" placeholder="React, Node.js, MySQL, AI integration" value={projectDraft.tagsText ?? ''} onChange={(event) => updateProject('tagsText', event.target.value)} /><small>Separate tags with commas or new lines; up to 20.</small></label>
+
             <div className="admin-project-image-box">
               <div>
                 <span className="micro-label">PROJECT COVER IMAGE</span>
                 <p className="admin-project-image-note">
                   {projectDraft.imageKey
-                    ? 'Custom uploaded image is selected. Save project to publish.'
-                    : projectDraft.demo?.trim()
-                      ? 'Deployed project: automatically shows a live hero screenshot of the Demo URL (or upload a custom image to override).'
-                      : 'Not deployed yet: upload a screenshot or preview image for this project (JPEG, PNG, WebP, or AVIF · up to 5 MB).'}
+                    ? 'Custom uploaded cover image is active.'
+                    : normalizeDemoUrl(projectDraft.demo)
+                      ? 'Deployed project: automatically shows a live hero screenshot of the Demo URL (or upload a custom cover image).'
+                      : 'Not deployed yet: upload an image for this project (JPEG, PNG, WebP, or AVIF · up to 5 MB).'}
                 </p>
                 <div className="admin-project-image-actions">
                   <label className="admin-upload-button">
@@ -491,47 +1129,118 @@ export default function AdminDashboard() {
                     <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; void uploadProjectImage(file); }} />
                   </label>
                   {projectDraft.imageKey && (
-                    <button className="admin-link-button" type="button" onClick={() => updateProject('imageKey', null)}>
-                      {projectDraft.demo?.trim() ? 'Use deployed screenshot instead' : 'Remove uploaded image'}
+                    <button
+                      className="admin-link-button"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        updateProject('imageKey', null);
+                        if (mode === 'edit' && selectedProject) {
+                          const nextProjects = content.projects.map((item) => (item.id === selectedProject ? { ...item, imageKey: null } : item));
+                          void saveContent({ ...content, projects: nextProjects }, 'Removed custom project cover.');
+                        }
+                      }}
+                    >
+                      {normalizeDemoUrl(projectDraft.demo) ? 'Use deployed screenshot instead' : 'Remove uploaded image'}
                     </button>
                   )}
                 </div>
               </div>
-              {(projectDraft.imageKey || projectDraft.demo?.trim()) && (
+              {projectDraftPreviewSrc && (
                 <div className="admin-project-image-preview">
-                  <img
-                    src={projectDraft.imageKey ? assetUrl(projectDraft.imageKey) : `/api/project-preview?url=${encodeURIComponent(projectDraft.demo.trim())}`}
-                    alt={`${projectDraft.name || 'Project'} cover preview`}
-                  />
+                  <img src={projectDraftPreviewSrc} alt={`${projectDraft.name || 'Project'} cover preview`} />
                 </div>
               )}
             </div>
-            <div className="admin-form-actions"><span>Changes publish to the public portfolio after saving.</span><button className="admin-button admin-button--primary" type="submit" disabled={busy}>{busy ? 'Saving…' : mode === 'new' ? 'Add project' : 'Save project'}</button></div>
-          </form>
-        </section>}
 
-        {section === 'skills' && <section className="admin-workspace" aria-labelledby="skill-editor-title">
-          <aside className="admin-list"><div className="admin-list-heading"><div><span className="micro-label">PORTFOLIO</span><h2>Skills</h2></div><button type="button" className="admin-add" onClick={beginNewSkill} aria-label="Add a skill group">+</button></div>
-            {content.skills.map((group) => <button key={group.id} className={`admin-list-item${mode === 'edit' && selectedSkill === group.id ? ' is-active' : ''}`} type="button" onClick={() => { setMode('edit'); setSelectedSkill(group.id); setNotice(''); }}><span className="admin-list-index">{String(content.skills.indexOf(group) + 1).padStart(2, '0')}</span><span><strong>{group.name || skillNames[group.id] || group.id}</strong><small>{group.items.length} skills</small></span></button>)}
+            <div className="admin-form-actions">
+              <span>Changes publish immediately to the public portfolio after saving.</span>
+              <button className="admin-button admin-button--primary" type="submit" disabled={busy}>
+                {busy ? 'Saving…' : mode === 'new' ? 'Add project' : 'Save project'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {section === 'skills' && (
+        <section className="admin-workspace" aria-labelledby="skill-editor-title">
+          <aside className="admin-list">
+            <div className="admin-list-heading">
+              <div><span className="micro-label">DRAG TO REORDER</span><h2>Skills</h2></div>
+              <button type="button" className="admin-add" onClick={beginNewSkill} aria-label="Add a skill group" title="Add new skill group">+</button>
+            </div>
+            <div className="admin-sortable-list">
+              {content.skills.map((group, index) => (
+                <div
+                  key={group.id}
+                  draggable={!busy}
+                  onDragStart={(event) => {
+                    setDragIndex(index);
+                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.setData('text/plain', String(index));
+                  }}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    if (dragOverIndex !== index) setDragOverIndex(index);
+                  }}
+                  onDragLeave={() => { if (dragOverIndex === index) setDragOverIndex(null); }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const from = dragIndex !== null ? dragIndex : Number(event.dataTransfer.getData('text/plain'));
+                    setDragIndex(null);
+                    setDragOverIndex(null);
+                    if (Number.isInteger(from)) void commitSkillOrder(from, index);
+                  }}
+                  onDragEnd={() => { setDragIndex(null); setDragOverIndex(null); }}
+                  className={`admin-sortable-row${dragOverIndex === index ? ' is-drag-over' : ''}${dragIndex === index ? ' is-dragging' : ''}`}
+                >
+                  <span className="admin-drag-handle" aria-hidden="true">⋮⋮</span>
+                  <button
+                    className={`admin-list-item${mode === 'edit' && selectedSkill === group.id ? ' is-active' : ''}`}
+                    type="button"
+                    onClick={() => { setMode('edit'); setSelectedSkill(group.id); showNotice(''); }}
+                  >
+                    <span className="admin-list-index">{String(index + 1).padStart(2, '0')}</span>
+                    <span><strong>{group.name || skillNames[group.id] || group.id}</strong><small>{group.items.length} skills</small></span>
+                  </button>
+                  <div className="admin-reorder-arrows">
+                    <button type="button" aria-label={`Move ${group.id} up`} disabled={busy || index === 0} onClick={() => void commitSkillOrder(index, index - 1)}>↑</button>
+                    <button type="button" aria-label={`Move ${group.id} down`} disabled={busy || index === content.skills.length - 1} onClick={() => void commitSkillOrder(index, index + 1)}>↓</button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </aside>
+
           <form className="admin-editor" onSubmit={submitSkill}>
-            <div className="admin-editor-heading"><div><span className="micro-label">{mode === 'new' ? 'NEW GROUP' : `SKILLS / ${skillDraft.id || '—'}`}</span><h2 id="skill-editor-title">{mode === 'new' ? 'Add a skill group' : 'Edit skills'}</h2></div><span className="admin-draft-badge">{mode === 'new' ? 'DRAFT' : 'SAVED'}</span></div>
+            <div className="admin-editor-heading">
+              <div><span className="micro-label">{mode === 'new' ? 'NEW GROUP' : `SKILLS / ${skillDraft.id || '—'}`}</span><h2 id="skill-editor-title">{mode === 'new' ? 'Add a skill group' : 'Edit skills'}</h2></div>
+              <div className="admin-editor-badges">
+                <span className="admin-draft-badge">{mode === 'new' ? 'DRAFT' : 'SAVED'}</span>
+                {mode === 'edit' && selectedSkill && (
+                  <button type="button" className="admin-danger-link" disabled={busy} onClick={() => void deleteSkillGroup(selectedSkill, skillDraft.name || selectedSkill)}>Delete</button>
+                )}
+              </div>
+            </div>
             <div className="admin-field-grid">
-              <label>Group name<input required maxLength="80" value={skillDraft.name} onChange={(event) => { updateSkill('name', event.target.value); if (mode === 'new' && !skillDraft.id) updateSkill('id', fieldId(event.target.value)); }} /></label>
-              <label>Group ID<input required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxLength="48" value={skillDraft.id} onChange={(event) => updateSkill('id', event.target.value)} /><small>Lowercase letters, numbers, and hyphens.</small></label>
+              <label>Group name<input required maxLength="80" value={skillDraft.name} onChange={(event) => { const val = event.target.value; setSkillDraft((cur) => ({ ...cur, name: val, id: mode === 'new' && !skillIdTouched ? fieldId(val) : cur.id })); }} /></label>
+              <label>Group ID<input required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxLength="48" value={skillDraft.id} onChange={(event) => { setSkillIdTouched(true); updateSkill('id', event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-')); }} /><small>Lowercase letters, numbers, and hyphens.</small></label>
             </div>
             <label className="admin-full-field">Short description<textarea rows="3" maxLength="240" value={skillDraft.description} onChange={(event) => updateSkill('description', event.target.value)} /></label>
-            <label className="admin-full-field">Skills<textarea required rows="7" maxLength="2400" value={Array.isArray(skillDraft.items) ? skillDraft.items.join('\n') : skillDraft.itemsText || ''} onChange={(event) => updateSkill('items', splitList(event.target.value))} /><small>One skill per line or comma-separated; up to 40.</small></label>
+            <label className="admin-full-field">Skills<textarea required rows="7" maxLength="2400" value={skillDraft.itemsText ?? ''} onChange={(event) => updateSkill('itemsText', event.target.value)} /><small>One skill per line or comma-separated; up to 40.</small></label>
             <div className="admin-form-actions"><span>Keep each item concise for the public skill list.</span><button className="admin-button admin-button--primary" type="submit" disabled={busy}>{busy ? 'Saving…' : mode === 'new' ? 'Add skill group' : 'Save skills'}</button></div>
           </form>
-        </section>}
+        </section>
+      )}
 
-        {section === 'knowledge' && <section className="admin-assets" aria-labelledby="knowledge-title">
+      {section === 'knowledge' && (
+        <section className="admin-assets" aria-labelledby="knowledge-title">
           <div className="admin-assets-intro">
             <div>
               <span className="micro-label">ASK MIILI AI · KNOWLEDGE BASE</span>
               <h2 id="knowledge-title">Train your AI chatbot</h2>
-              <p>Upload PDFs, Word docs, spreadsheets (XLSX/CSV), Markdown/text, or images. Files are stored in {knowledgeStatus.storage === 'supabase' ? `Supabase Storage (${knowledgeStatus.bucket})` : 'local storage (add SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY in .env for Supabase)'}.</p>
+              <p>Upload PDFs, Word docs, spreadsheets (XLSX/CSV), Markdown/text, or images. Files are stored in {knowledgeStatus.storage === 'supabase' ? `Supabase Storage (${knowledgeStatus.bucket})` : 'local storage (add SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY for Supabase)'}.</p>
             </div>
             <div className="admin-status-badges">
               <span className={`admin-status-pill${knowledgeStatus.storage === 'supabase' ? ' is-ready' : ''}`}>
@@ -588,23 +1297,73 @@ export default function AdminDashboard() {
                 </div>
                 <div className="admin-knowledge-actions">
                   {source.storageUrl && <a className="admin-link-button" href={source.storageUrl} target="_blank" rel="noreferrer">View file</a>}
-                  <button className="admin-link-button" type="button" disabled={busy} onClick={() => removeKnowledgeSource(source.id, source.title)}>Delete</button>
+                  <button className="admin-link-button" type="button" disabled={busy} onClick={() => void removeKnowledgeSource(source.id, source.title)}>Delete</button>
                 </div>
               </article>
             ))}
           </div>
-        </section>}
+        </section>
+      )}
 
-        {section === 'assets' && <section className="admin-assets" aria-labelledby="assets-title">
-          <div className="admin-assets-intro"><div><span className="micro-label">PUBLIC PROFILE</span><h2 id="assets-title">Portrait & CV</h2><p>These files are public portfolio assets. Choose files you intend every visitor to be able to view.</p></div><span className="admin-public-mark">PUBLIC</span></div>
-          <div className="admin-asset-grid">
-            <article className="admin-asset-card"><span className="micro-label">01 / HERO PORTRAIT</span><div className="admin-portrait-preview"><img src={getEffectiveHeroPortraitUrl(content.portraitKey ? assetUrl(content.portraitKey) : null)} alt="Current public hero portrait" /></div><h3>Hero portrait</h3><p>Upload a replacement here; the supplied default stays active until you save it. JPEG, PNG, WebP, or AVIF · up to 5 MB.</p><label className="admin-upload-button">{busy ? 'Uploading…' : content.portraitKey ? 'Replace hero image' : 'Upload hero image'}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy} onChange={(event) => uploadAsset('portrait', event.target.files?.[0])} /></label>{content.portraitKey && <button className="admin-link-button" type="button" onClick={() => setContent((current) => ({ ...current, portraitKey: null }))}>Use supplied default portrait</button>}</article>
-            <article className="admin-asset-card"><span className="micro-label">02 / CV</span><div className="admin-cv-preview"><span aria-hidden="true">PDF</span><strong>{content.cvKey ? 'CV is ready' : 'No CV uploaded'}</strong></div><h3>Downloadable CV</h3><p>PDF only · up to 10 MB. The file is publicly accessible when set.</p><label className="admin-upload-button">{busy ? 'Uploading…' : content.cvKey ? 'Replace CV' : 'Upload CV'}<input type="file" accept="application/pdf,.pdf" disabled={busy} onChange={(event) => uploadAsset('cv', event.target.files?.[0])} /></label>{content.cvKey && <button className="admin-link-button" type="button" onClick={() => setContent((current) => ({ ...current, cvKey: null }))}>Remove from portfolio</button>}</article>
+      {section === 'assets' && (
+        <section className="admin-assets" aria-labelledby="assets-title">
+          <div className="admin-assets-intro">
+            <div><span className="micro-label">PUBLIC PROFILE</span><h2 id="assets-title">Hero Portrait &amp; Downloadable CV</h2><p>Uploads save and publish immediately to your live portfolio.</p></div>
+            <span className="admin-public-mark">PUBLIC</span>
           </div>
-          <div className="admin-form-actions admin-assets-save"><span>Save makes the selected portrait or CV live on the public site.</span><button className="admin-button admin-button--primary" type="button" disabled={busy} onClick={saveAssets}>{busy ? 'Working…' : 'Save profile files'}</button></div>
-          <p className="admin-storage-note">Replacing or removing a file updates the portfolio reference. Previously uploaded storage objects remain in project storage; this dashboard does not delete stored files.</p>
-        </section>}
-      </>}
-    </div>
-  </main>;
+          <div className="admin-asset-grid">
+            <article className="admin-asset-card">
+              <span className="micro-label">01 / HERO PORTRAIT</span>
+              <div className="admin-portrait-preview">
+                <img
+                  src={portraitPreviewSrc}
+                  alt="Current public hero portrait"
+                  onError={() => {
+                    if (!portraitLoadFailed) {
+                      setPortraitLoadFailed(true);
+                      showNotice('Saved portrait could not be loaded from storage—showing default portrait instead. Upload a new portrait or verify Supabase credentials.', 'error');
+                    }
+                  }}
+                />
+              </div>
+              <h3>Hero portrait</h3>
+              <p>{content.portraitKey ? 'Custom hero portrait is live.' : 'Using default studio portrait.'} JPEG, PNG, WebP, or AVIF · up to 5 MB.</p>
+              <div className="admin-asset-actions">
+                <label className="admin-upload-button">
+                  {busy ? 'Uploading…' : content.portraitKey ? 'Replace hero image' : 'Upload hero image'}
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; void uploadAsset('portrait', file); }} />
+                </label>
+                {content.portraitKey && (
+                  <button className="admin-link-button" type="button" disabled={busy} onClick={() => void clearProfileAsset('portrait')}>
+                    Use supplied default portrait
+                  </button>
+                )}
+              </div>
+            </article>
+
+            <article className="admin-asset-card">
+              <span className="micro-label">02 / CV</span>
+              <div className="admin-cv-preview">
+                <span aria-hidden="true">PDF</span>
+                <strong>{content.cvKey ? 'CV is live & ready' : 'No CV uploaded'}</strong>
+              </div>
+              <h3>Downloadable CV</h3>
+              <p>PDF only · up to 10 MB. Visitors can download this from the hero section.</p>
+              <div className="admin-asset-actions">
+                <label className="admin-upload-button">
+                  {busy ? 'Uploading…' : content.cvKey ? 'Replace CV' : 'Upload CV'}
+                  <input type="file" accept="application/pdf,.pdf" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; void uploadAsset('cv', file); }} />
+                </label>
+                {content.cvKey && <>
+                  <a className="admin-button admin-button--quiet admin-button--compact" href="/api/cv" download="Million-Wariso-CV.pdf">Download CV ↓</a>
+                  <a className="admin-link-button" href="/api/cv?inline=1" target="_blank" rel="noreferrer">Preview</a>
+                  <button className="admin-link-button" type="button" disabled={busy} onClick={() => void clearProfileAsset('cv')}>Remove CV</button>
+                </>}
+              </div>
+            </article>
+          </div>
+        </section>
+      )}
+    </main>
+  </div>;
 }
