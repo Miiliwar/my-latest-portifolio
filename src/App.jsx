@@ -214,7 +214,7 @@ function About() {
 function Skills({ skillsData }) {
   const { language, t } = useLanguage();
   return <section className="section-wrap section-skills" id="skills">
-    <div className="section-grid skills-heading"><Reveal><SectionHeading eyebrow={t.skills.eyebrow} title={t.skills.title} /></Reveal><Reveal delay={70}><p className="section-intro">{t.skills.intro}</p></Reveal></div>
+    <div className="skills-heading"><Reveal><SectionHeading eyebrow={t.skills.eyebrow} title={t.skills.title} intro={t.skills.intro} /></Reveal></div>
     <div className="skill-list">{skillsData.map((group, index) => <Reveal key={group.id} delay={index * 55}><article className="skill-row"><div className="skill-heading"><span className="skill-index">{String(index + 1).padStart(2, '0')}</span><div><h3>{(language === 'en' && group.name) || t.skills.groups[group.id] || group.name || group.id}</h3><p>{(language === 'en' && group.description) || t.skills.descriptors[group.id] || group.description || ''}</p></div></div><div className="skill-tags">{group.items.map((item) => <span key={item} className="skill-tag">{item}</span>)}</div><span className="skill-arrow" aria-hidden="true"><ArrowIcon diagonal /></span></article></Reveal>)}</div>
     <p className="skill-footnote"><span className="tiny-pulse" />{t.skills.note}</p>
   </section>;
@@ -248,7 +248,7 @@ function Journey() {
 function Experience() {
   const { t } = useLanguage();
   return <section className="section-wrap section-experience" id="experience">
-    <div className="section-grid experience-heading"><Reveal><SectionHeading eyebrow={t.experience.eyebrow} title={t.experience.title} /></Reveal><Reveal delay={80}><p className="section-intro">{t.experience.intro}</p></Reveal></div>
+    <div className="experience-heading"><Reveal><SectionHeading eyebrow={t.experience.eyebrow} title={t.experience.title} intro={t.experience.intro} /></Reveal></div>
     <div className="experience-list">{t.experience.items.map((item, index) => <Reveal key={`${item.org}-${item.role}`} delay={index * 45}><article className="experience-entry">
       <div className="experience-index"><span>{String(index + 1).padStart(2, '0')}</span><i /></div>
       <div className="experience-role"><h3>{item.role}</h3><p>{item.org}</p></div>
