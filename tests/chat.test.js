@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { once } from 'node:events';
-import { buildPortfolioFacts, createChatHandler, validateChatRequest } from '../server/chat.js';
+import { buildPortfolioFacts, createChatHandler, formatPlainChatAnswer, validateChatRequest } from '../server/chat.js';
 import { initialContent } from '../server/content-store.js';
 
 async function withChatServer(handler, callback) {
@@ -85,4 +85,15 @@ test('POST /api/chat rejects malformed requests and masks LLM failures', async (
     assert.equal(failed.status, 503);
     assert.deepEqual(await failed.json(), { error: 'assistant_temporarily_unavailable' });
   });
+});
+
+test('formatPlainChatAnswer removes markdown *, #, backticks, and bracketed links', () => {
+  const formatted = formatPlainChatAnswer('### **Identity**\n* **Role:** Full-Stack\n* **Demo:** [Live Demo](https://osu-ai.lovable.app/) & [github.com/Miiliwar](https://github.com/Miiliwar)\nUse `React`.');
+  assert.equal(formatted.includes('*'), false);
+  assert.equal(formatted.includes('#'), false);
+  assert.equal(formatted.includes('`'), false);
+  assert.match(formatted, /Identity/);
+  assert.match(formatted, /Role: Full-Stack/);
+  assert.match(formatted, /Live Demo: https:\/\/osu-ai\.lovable\.app\//);
+  assert.match(formatted, /https:\/\/github\.com\/Miiliwar/);
 });
