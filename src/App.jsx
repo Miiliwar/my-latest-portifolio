@@ -357,13 +357,42 @@ function AILab({ onOpenChat }) {
 
 function Contact() {
   const { t } = useLanguage();
+  const [form, setForm] = useState({ name: '', email: '', subject: '', message: '', website: '' });
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(null);
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setStatus(null);
+    try {
+      const response = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error === 'contact_rate_limited' ? 'Too many messages sent. Please try again in a few minutes.' : t.contact.sendError);
+      }
+      setForm({ name: '', email: '', subject: '', message: '', website: '' });
+      setStatus({ type: 'success', text: t.contact.sent });
+    } catch (error) {
+      setStatus({ type: 'error', text: error.message || t.contact.sendError });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return <section className="section-wrap section-contact" id="contact">
-    <div className="contact-layout"><Reveal><SectionHeading eyebrow={t.contact.eyebrow} title={t.contact.title} intro={t.contact.intro} /><div className="contact-direct"><span className="micro-label">{t.contact.connectDirect}</span><SocialLinks /><a className="contact-telegram" href="https://t.me/miiliwar" target="_blank" rel="noreferrer">{t.contact.telegram}<ArrowIcon diagonal /></a></div></Reveal>
-      <Reveal className="contact-form-wrap" delay={100}><form className="contact-form" onSubmit={(event) => event.preventDefault()}>
-        <div className="form-row"><label>{t.contact.name}<input type="text" name="name" autoComplete="name" placeholder="" /></label><label>{t.contact.email}<input type="email" name="email" autoComplete="email" placeholder="" /></label></div>
-        <label>{t.contact.subject}<input type="text" name="subject" /></label><label>{t.contact.message}<textarea name="message" rows="4" /></label>
-        <button className="button button--primary form-submit" type="button" disabled title={t.contact.formUnavailable}>{t.contact.send}<ArrowIcon /></button>
-        <p className="form-unavailable"><span className="notice-dot" />{t.contact.formUnavailable}</p>
+    <div className="contact-layout"><Reveal><SectionHeading eyebrow={t.contact.eyebrow} title={t.contact.title} intro={t.contact.intro} /><div className="contact-direct"><span className="micro-label">{t.contact.connectDirect}</span><SocialLinks /><a className="contact-email" href="mailto:millionwariso83@gmail.com">millionwariso83@gmail.com<ArrowIcon diagonal /></a><a className="contact-telegram" href="https://t.me/miiliwar" target="_blank" rel="noreferrer">{t.contact.telegram}<ArrowIcon diagonal /></a></div></Reveal>
+      <Reveal className="contact-form-wrap" delay={100}><form className="contact-form" onSubmit={handleSubmit}>
+        <div className="sr-only" aria-hidden="true"><label>Website<input type="text" tabIndex={-1} autoComplete="off" value={form.website} onChange={(event) => setForm((c) => ({ ...c, website: event.target.value }))} /></label></div>
+        <div className="form-row"><label>{t.contact.name}<input type="text" name="name" autoComplete="name" required maxLength="120" value={form.name} onChange={(event) => setForm((c) => ({ ...c, name: event.target.value }))} /></label><label>{t.contact.email}<input type="email" name="email" autoComplete="email" required maxLength="254" value={form.email} onChange={(event) => setForm((c) => ({ ...c, email: event.target.value }))} /></label></div>
+        <label>{t.contact.subject}<input type="text" name="subject" required maxLength="180" value={form.subject} onChange={(event) => setForm((c) => ({ ...c, subject: event.target.value }))} /></label><label>{t.contact.message}<textarea name="message" rows="4" required maxLength="5000" value={form.message} onChange={(event) => setForm((c) => ({ ...c, message: event.target.value }))} /></label>
+        <button className="button button--primary form-submit" type="submit" disabled={busy}>{busy ? t.contact.sending : t.contact.send}<ArrowIcon /></button>
+        {status ? <p className={`form-status form-status--${status.type}`} role="status"><span className="notice-dot" />{status.text}</p> : <p className="form-unavailable"><span className="notice-dot notice-dot--ok" />{t.contact.formNote}</p>}
       </form></Reveal>
     </div>
   </section>;

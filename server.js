@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { adminRoutes } from './server/admin-routes.js';
 import { recordAnalyticsEvent } from './server/analytics.js';
 import { createChatHandler } from './server/chat.js';
+import { createContactHandler } from './server/contact.js';
 import { contentWithPublicAssetUrls, initializeContentStore, readPortfolioContent, safeDatabaseErrorCode } from './server/content-store.js';
 import { getOrCaptureProjectPreview, validatePreviewUrl } from './server/project-preview.js';
 import { hasSupabaseStorage, readStorageObject } from './server/supabase-storage.js';
@@ -36,6 +37,7 @@ const localStorageDirectory = process.env.VERCEL
 app.disable('x-powered-by');
 app.post('/api/chat', express.json({ limit: '16kb', strict: true }), createChatHandler());
 app.use(express.json({ limit: '700kb', strict: true }));
+app.post('/api/contact', createContactHandler());
 
 app.get('/healthz', (_request, response) => {
   response.status(200).json({ status: 'ok' });

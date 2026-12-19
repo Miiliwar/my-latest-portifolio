@@ -69,8 +69,9 @@ export function buildPortfolioFacts(content = initialContent()) {
         'Batu Tech',
       ],
       socialLinks: socialLinks.map(({ label, href }) => ({ label, href })),
+      email: 'millionwariso83@gmail.com',
       constraints: [
-        'Do not invent work duties, employment dates, achievements, project outcomes, repository URLs, email addresses, or phone numbers.',
+        'Do not invent work duties, employment dates, achievements, project outcomes, repository URLs, or phone numbers.',
         'The Oromia State University entry has unverified status and dates; never describe it as confirmed current employment.',
         'The CV is unavailable unless a real CV has been uploaded; no CV details are provided in this context.',
       ],
@@ -208,8 +209,8 @@ function groundedLocalFallback({ question }, facts, knowledgeMatches) {
   if (/\b(evangadi|learn|study|course|university|haramaya|education|who|million|about)\b/.test(q)) {
     return `${facts.profile.identity} ${facts.profile.education} ${facts.profile.evangadiTech}`;
   }
-  if (/\b(contact|social|github|linkedin|telegram|reach|hire)\b/.test(q)) {
-    return `You can connect with Million on ${facts.profile.socialLinks.map((s) => `${s.label} (${s.href})`).join(', ')}.`;
+  if (/\b(contact|email|social|github|linkedin|telegram|reach|hire)\b/.test(q)) {
+    return `You can email Million at millionwariso83@gmail.com or connect via ${facts.profile.socialLinks.map((s) => `${s.label} (${s.href})`).join(', ')}.`;
   }
   if (knowledgeMatches.length > 0) {
     return `From "${knowledgeMatches[0].title}": ${knowledgeMatches[0].text.slice(0, 420)}`;

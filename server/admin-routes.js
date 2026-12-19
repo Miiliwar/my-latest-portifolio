@@ -30,6 +30,13 @@ import {
   listKnowledgeSources,
   MAX_TRAINING_FILE_BYTES,
 } from './knowledge.js';
+import {
+  deleteContactMessage,
+  getContactDeliveryMode,
+  getContactRecipient,
+  listContactMessages,
+  markContactMessageRead,
+} from './contact.js';
 import { readAnalyticsSummary } from './analytics.js';
 import {
   createSignedStorageUpload,
@@ -606,6 +613,44 @@ router.delete('/knowledge/:id', requireOwner, requireSameOrigin, async (request,
     return response.status(200).json({ deleted: true });
   } catch {
     return jsonFailure(response, 502, 'knowledge_delete_failed');
+  }
+});
+
+router.get('/messages', requireOwner, async (_request, response) => {
+  response.setHeader('Cache-Control', 'no-store');
+  try {
+    const messages = await listContactMessages();
+    return response.status(200).json({
+      messages,
+      recipient: getContactRecipient(),
+      deliveryMode: getContactDeliveryMode(),
+    });
+  } catch {
+    return jsonFailure(response, 503, 'messages_unavailable');
+  }
+});
+
+router.patch('/messages/:id', requireOwner, requireSameOrigin, async (request, response) => {
+  const id = request.params.id;
+  if (!/^[a-f0-9-]{36}$/.test(id)) return jsonFailure(response, 400, 'message_id_invalid');
+  try {
+    const updated = await markContactMessageRead(id, request.body?.read !== false);
+    if (!updated) return jsonFailure(response, 404, 'message_not_found');
+    return response.status(200).json({ message: updated });
+  } catch {
+    return jsonFailure(response, 502, 'message_update_failed');
+  }
+});
+
+router.delete('/messages/:id', requireOwner, requireSameOrigin, async (request, response) => {
+  const id = request.params.id;
+  if (!/^[a-f0-9-]{36}$/.test(id)) return jsonFailure(response, 400, 'message_id_invalid');
+  try {
+    const deleted = await deleteContactMessage(id);
+    if (!deleted) return jsonFailure(response, 404, 'message_not_found');
+    return response.status(200).json({ deleted: true });
+  } catch {
+    return jsonFailure(response, 502, 'message_delete_failed');
   }
 });
 

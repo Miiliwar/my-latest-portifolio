@@ -25,6 +25,7 @@ function emptyAnalytics() {
     totalChats: 0,
     totalCvDownloads: 0,
     totalProjectClicks: 0,
+    totalContacts: 0,
     daily: {},
     projectClicks: {},
     updatedAt: new Date().toISOString(),
@@ -42,6 +43,7 @@ function normalizeAnalytics(raw) {
     totalChats: Number(raw.totalChats) || 0,
     totalCvDownloads: Number(raw.totalCvDownloads) || 0,
     totalProjectClicks: Number(raw.totalProjectClicks) || 0,
+    totalContacts: Number(raw.totalContacts) || 0,
     daily: raw.daily && typeof raw.daily === 'object' ? { ...raw.daily } : {},
     projectClicks: raw.projectClicks && typeof raw.projectClicks === 'object' ? { ...raw.projectClicks } : {},
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
@@ -89,11 +91,11 @@ async function writeStoreUnlocked(data) {
 }
 
 export async function recordAnalyticsEvent(type, projectId = '') {
-  if (!['view', 'chat', 'cv', 'project', 'demo'].includes(type)) return false;
+  if (!['view', 'chat', 'cv', 'project', 'demo', 'contact'].includes(type)) return false;
   return withAnalyticsLock(async () => {
     const data = await readStoreUnlocked();
     const day = todayKey();
-    const currentDay = data.daily[day] || { views: 0, chats: 0, cvDownloads: 0, projectClicks: 0 };
+    const currentDay = data.daily[day] || { views: 0, chats: 0, cvDownloads: 0, projectClicks: 0, contacts: 0 };
 
     if (type === 'view') {
       data.totalViews += 1;
@@ -104,6 +106,9 @@ export async function recordAnalyticsEvent(type, projectId = '') {
     } else if (type === 'cv') {
       data.totalCvDownloads += 1;
       currentDay.cvDownloads += 1;
+    } else if (type === 'contact') {
+      data.totalContacts = (Number(data.totalContacts) || 0) + 1;
+      currentDay.contacts = (Number(currentDay.contacts) || 0) + 1;
     } else if ((type === 'project' || type === 'demo') && /^[a-z0-9-]{1,48}$/.test(projectId)) {
       data.totalProjectClicks += 1;
       currentDay.projectClicks += 1;
@@ -140,6 +145,7 @@ export async function readAnalyticsSummary(days = 7) {
       totalChats: data.totalChats,
       totalCvDownloads: data.totalCvDownloads,
       totalProjectClicks: data.totalProjectClicks,
+      totalContacts: Number(data.totalContacts) || 0,
       projectClicks: data.projectClicks,
       series,
       updatedAt: data.updatedAt,

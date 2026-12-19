@@ -20,6 +20,9 @@ importers:
       mysql2:
         specifier: ^3.26.6
         version: 3.26.6(@types/node@26.6.12)
+      nodemailer:
+        specifier: ^10.6.7
+        version: 10.6.7
       react:
         specifier: ^19.1.0
         version: 19.3.1
@@ -819,6 +822,10 @@ packages:
   node-releases@2.0.69:
     resolution: {integrity: sha512-d5F42lBs2joQkGNrIMVwWvM9wfSqvU/a3Lg+1GJMbNhflgOE6riYjwjkfCyNzNpvblWPeLIUn5Z78Rx6mAGXBg==}
     engines: {node: '>=18'}
+
+  nodemailer@10.6.7:
+    resolution: {integrity: sha512-oM3qCUHeOdWD7Y88IymeI/zl33dbg585hKl49e1inGhb5Z9fSOGSdrXXTCkbw6389t6Dhwf369nyF1z2tGnvLQ==}
+    engines: {node: '>=20.0.0'}
 
   object-inspect@1.14.0:
     resolution: {integrity: sha512-IVgHNlp/jwQX271+Xzoq9LZNTWXxZK+cEOrGBOBxXNbn7fapnZ+Ts6TVMgNOuAezwG2wdtnMX97tTPK6VEnuOQ==}
@@ -1766,6 +1773,8 @@ snapshots:
       content-type: 2.1.0
 
   node-releases@2.0.69: {}
+
+  nodemailer@10.6.7: {}
 
   object-inspect@1.14.0: {}
 

@@ -114,6 +114,9 @@ function NavIcon({ name }) {
   if (name === 'knowledge') {
     return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v14M4 7.5 10 3l6 4.5M5 13l5 4 5-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
   }
+  if (name === 'messages') {
+    return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2" stroke="currentColor" strokeWidth="1.5" /><path d="m3.5 6 6.5 4.8L16.5 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  }
   return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="7" r="3.2" stroke="currentColor" strokeWidth="1.5" /><path d="M4 16.5c1.2-2.7 3.4-4 6-4s4.8 1.3 6 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>;
 }
 
@@ -143,6 +146,8 @@ export default function AdminDashboard() {
 
   const [knowledgeSources, setKnowledgeSources] = useState([]);
   const [knowledgeStatus, setKnowledgeStatus] = useState({ storage: 'local', bucket: 'portfolio-assets', geminiConfigured: false });
+  const [contactMessages, setContactMessages] = useState([]);
+  const [contactMeta, setContactMeta] = useState({ recipient: 'millionwariso83@gmail.com', deliveryMode: 'inbox+formsubmit' });
   const [analyticsData, setAnalyticsData] = useState(null);
   const [systemStatus, setSystemStatus] = useState(null);
   const [fileTitle, setFileTitle] = useState('');
@@ -199,12 +204,25 @@ export default function AdminDashboard() {
     if (data?.system) setSystemStatus(data.system);
   };
 
+  const loadMessages = async () => {
+    const response = await fetch('/api/admin/messages', { credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) return;
+    const data = await response.json().catch(() => null);
+    if (Array.isArray(data?.messages)) {
+      setContactMessages(data.messages);
+      setContactMeta({
+        recipient: data.recipient || 'millionwariso83@gmail.com',
+        deliveryMode: data.deliveryMode || 'inbox+formsubmit',
+      });
+    }
+  };
+
   const loadContent = async () => {
     const response = await fetch('/api/admin/content', { credentials: 'same-origin', cache: 'no-store' });
     if (!response.ok) throw new Error(response.status === 401 ? 'Please sign in again.' : 'The saved content could not be loaded.');
     const data = await response.json();
     applyServerContentPayload(data);
-    await Promise.all([loadKnowledge(), loadAnalytics()]);
+    await Promise.all([loadKnowledge(), loadAnalytics(), loadMessages()]);
   };
 
   useEffect(() => {
@@ -690,6 +708,39 @@ export default function AdminDashboard() {
     }
   };
 
+  const toggleMessageRead = async (id, nextRead) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/admin/messages/${id}`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ read: nextRead }),
+      });
+      if (response.ok) await loadMessages();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeContactMessage = async (id) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/admin/messages/${id}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      });
+      if (response.ok) {
+        await loadMessages();
+        showNotice('Message deleted.', 'success');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const startLogin = async () => {
     if (window.top !== window) {
       let loginWindow = null;
@@ -799,11 +850,14 @@ export default function AdminDashboard() {
       .slice(0, 5);
   }, [content, analyticsData]);
 
+  const unreadMessagesCount = contactMessages.filter((m) => !m.read).length;
+
   const navItems = [
     { id: 'overview', label: 'Analytics & Overview', badge: null },
     { id: 'projects', label: 'Projects', badge: content ? String(content.projects.length) : null },
     { id: 'skills', label: 'Skills', badge: content ? String(content.skills.length) : null },
     { id: 'knowledge', label: 'AI Training', badge: String(knowledgeSources.length) },
+    { id: 'messages', label: 'Messages', badge: unreadMessagesCount > 0 ? String(unreadMessagesCount) : String(contactMessages.length) },
     { id: 'assets', label: 'Profile & CV', badge: content?.cvKey ? 'PDF' : null },
   ];
 
@@ -1298,6 +1352,57 @@ export default function AdminDashboard() {
                 <div className="admin-knowledge-actions">
                   {source.storageUrl && <a className="admin-link-button" href={source.storageUrl} target="_blank" rel="noreferrer">View file</a>}
                   <button className="admin-link-button" type="button" disabled={busy} onClick={() => void removeKnowledgeSource(source.id, source.title)}>Delete</button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {section === 'messages' && (
+        <section className="admin-assets" aria-labelledby="messages-title">
+          <div className="admin-assets-intro">
+            <div>
+              <span className="micro-label">CONTACT INBOX · {contactMeta.recipient}</span>
+              <h2 id="messages-title">Visitor Messages</h2>
+              <p>
+                Every message submitted through your portfolio contact form is saved here and forwarded to <strong>{contactMeta.recipient}</strong>
+                {contactMeta.deliveryMode === 'inbox+formsubmit' ? ' (add GMAIL_APP_PASSWORD or RESEND_API_KEY in env for direct SMTP/API email forwarding).' : ` via ${contactMeta.deliveryMode}.`}
+              </p>
+            </div>
+            <span className={`admin-status-pill${contactMessages.length > 0 ? ' is-ready' : ''}`}>
+              {unreadMessagesCount > 0 ? `${unreadMessagesCount} UNREAD` : `${contactMessages.length} TOTAL`}
+            </span>
+          </div>
+
+          <div className="admin-knowledge-list">
+            {contactMessages.length === 0 ? (
+              <p className="admin-storage-note">No contact messages yet. Submissions from your portfolio Contact section will appear here.</p>
+            ) : contactMessages.map((msg) => (
+              <article className={`admin-knowledge-item${!msg.read ? ' is-unread' : ''}`} key={msg.id}>
+                <div className="admin-knowledge-meta">
+                  <span className="admin-draft-badge">{msg.read ? 'READ' : 'NEW'}</span>
+                  <div>
+                    <strong>{msg.subject} — {msg.name} ({msg.email})</strong>
+                    <small>
+                      {new Date(msg.createdAt).toLocaleString()} · {msg.emailDelivered ? `Email sent (${msg.channel})` : 'Saved to Inbox'}
+                    </small>
+                    <p>{msg.message}</p>
+                  </div>
+                </div>
+                <div className="admin-knowledge-actions">
+                  <a
+                    className="admin-button admin-button--quiet admin-button--compact"
+                    href={`mailto:${encodeURIComponent(msg.email)}?subject=${encodeURIComponent(`Re: ${msg.subject}`)}`}
+                  >
+                    Reply ↗
+                  </a>
+                  <button className="admin-link-button" type="button" disabled={busy} onClick={() => void toggleMessageRead(msg.id, !msg.read)}>
+                    {msg.read ? 'Mark unread' : 'Mark read'}
+                  </button>
+                  <button className="admin-link-button" type="button" disabled={busy} onClick={() => void removeContactMessage(msg.id)}>
+                    Delete
+                  </button>
                 </div>
               </article>
             ))}
