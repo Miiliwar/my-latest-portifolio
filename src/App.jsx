@@ -51,7 +51,7 @@ function Reveal({ children, className = '', delay = 0 }) {
         element.classList.add('is-visible');
         observer.disconnect();
       }
-    }, { threshold: 0.12, rootMargin: '0px 0px -35px 0px' });
+    }, { threshold: 0.05, rootMargin: '0px 0px -15px 0px' });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -216,7 +216,7 @@ function Skills({ skillsData }) {
   return <section className="section-wrap section-skills" id="skills">
     <div className="skills-heading"><Reveal><SectionHeading eyebrow={t.skills.eyebrow} title={t.skills.title} intro={t.skills.intro} /></Reveal></div>
     <div className="skill-list">{skillsData.map((group, index) => <Reveal key={group.id} delay={index * 55}><article className="skill-row"><div className="skill-heading"><span className="skill-index">{String(index + 1).padStart(2, '0')}</span><div><h3>{(language === 'en' && group.name) || t.skills.groups[group.id] || group.name || group.id}</h3><p>{(language === 'en' && group.description) || t.skills.descriptors[group.id] || group.description || ''}</p></div></div><div className="skill-tags">{group.items.map((item) => <span key={item} className="skill-tag">{item}</span>)}</div><span className="skill-arrow" aria-hidden="true"><ArrowIcon diagonal /></span></article></Reveal>)}</div>
-    <p className="skill-footnote"><span className="tiny-pulse" />{t.skills.note}</p>
+    <Reveal delay={120}><p className="skill-footnote"><span className="tiny-pulse" />{t.skills.note}</p></Reveal>
   </section>;
 }
 
@@ -328,8 +328,8 @@ function Projects({ projectsData }) {
   };
   return <section className="section-wrap section-projects" id="projects">
     <div className="projects-heading"><Reveal><SectionHeading eyebrow={t.projects.eyebrow} title={t.projects.title} intro={t.projects.intro} /></Reveal><Reveal delay={80}><span className="project-total"><strong>{String(projectsData.length).padStart(2, '0')}</strong><small>{t.projects.eyebrow}</small></span></Reveal></div>
-    <div className="project-filters" role="group" aria-label={t.projects.title}>{filters.map((key) => <button key={key} type="button" className={filter === key ? 'is-active' : ''} aria-pressed={filter === key} onClick={() => setFilter(key)}>{t.projects.filters[key]}</button>)}</div>
-    <div className="project-grid">{visibleProjects.map((project, index) => <Reveal key={project.id} delay={(index % 3) * 70}><article className="project-card">
+    <Reveal delay={90}><div className="project-filters" role="group" aria-label={t.projects.title}>{filters.map((key) => <button key={key} type="button" className={filter === key ? 'is-active' : ''} aria-pressed={filter === key} onClick={() => setFilter(key)}>{t.projects.filters[key]}</button>)}</div></Reveal>
+    <div className="project-grid">{visibleProjects.map((project, index) => <Reveal key={`${filter}-${project.id}`} delay={(index % 3) * 80}><article className="project-card">
       <button className={`project-cover project-cover--${project.tone}${getProjectPreviewSrc(project) ? ' has-preview' : ''}`} type="button" onClick={() => openProject(project)} aria-label={`${t.common.viewDetails}: ${project.name}`}>
         <ProjectCoverVisual project={project} indexLabel={`${project.number || String(index + 1).padStart(2, '0')} / ${String(projectsData.length).padStart(2, '0')}`} categoryLabel={t.projects.filters[project.category]} />
       </button>
@@ -387,7 +387,7 @@ function Contact() {
   };
 
   return <section className="section-wrap section-contact" id="contact">
-    <div className="contact-layout"><Reveal><SectionHeading eyebrow={t.contact.eyebrow} title={t.contact.title} intro={t.contact.intro} /><div className="contact-direct"><span className="micro-label">{t.contact.connectDirect}</span><SocialLinks /><a className="contact-telegram contact-telegram--recommended" href="https://t.me/miiliwar" target="_blank" rel="noreferrer"><span>{t.contact.telegram}</span><span className="contact-fastest-badge">{t.contact.fastestBadge}</span><ArrowIcon diagonal /></a><a className="contact-phone" href="tel:+251907858058">0907858058<ArrowIcon diagonal /></a><a className="contact-email" href="mailto:millionwariso83@gmail.com">millionwariso83@gmail.com<ArrowIcon diagonal /></a></div></Reveal>
+    <div className="contact-layout"><div><Reveal><SectionHeading eyebrow={t.contact.eyebrow} title={t.contact.title} intro={t.contact.intro} /></Reveal><Reveal delay={110}><div className="contact-direct"><span className="micro-label">{t.contact.connectDirect}</span><SocialLinks /><a className="contact-telegram contact-telegram--recommended" href="https://t.me/miiliwar" target="_blank" rel="noreferrer"><span>{t.contact.telegram}</span><span className="contact-fastest-badge">{t.contact.fastestBadge}</span><ArrowIcon diagonal /></a><a className="contact-phone" href="tel:+251907858058">0907858058<ArrowIcon diagonal /></a><a className="contact-email" href="mailto:millionwariso83@gmail.com">millionwariso83@gmail.com<ArrowIcon diagonal /></a></div></Reveal></div>
       <Reveal className="contact-form-wrap" delay={100}><form className="contact-form" onSubmit={handleSubmit}>
         <div className="sr-only" aria-hidden="true"><label>Website<input type="text" tabIndex={-1} autoComplete="off" value={form.website} onChange={(event) => setForm((c) => ({ ...c, website: event.target.value }))} /></label></div>
         <div className="form-row"><label>{t.contact.name}<input type="text" name="name" autoComplete="name" required maxLength="120" value={form.name} onChange={(event) => setForm((c) => ({ ...c, name: event.target.value }))} /></label><label>{t.contact.email}<input type="email" name="email" autoComplete="email" required maxLength="254" value={form.email} onChange={(event) => setForm((c) => ({ ...c, email: event.target.value }))} /></label></div>
@@ -401,7 +401,7 @@ function Contact() {
 
 function SiteFooter() {
   const { t } = useLanguage();
-  return <footer className="site-footer section-wrap"><div className="footer-main"><a className="brand brand--footer" href="#home" aria-label="Million Wariso home"><BrandLogo footer /></a><p>{t.footer.line}</p><a className="back-top" href="#home">{t.footer.back}<ArrowIcon diagonal /></a></div><div className="footer-bottom"><span>© {new Date().getFullYear()} MILLION WARISO. {t.footer.copyright}</span><div className="footer-meta"><span>{t.footer.made}</span><LanguagePicker compact /></div></div></footer>;
+  return <footer className="site-footer section-wrap"><Reveal><div className="footer-main"><a className="brand brand--footer" href="#home" aria-label="Million Wariso home"><BrandLogo footer /></a><p>{t.footer.line}</p><a className="back-top" href="#home">{t.footer.back}<ArrowIcon diagonal /></a></div><div className="footer-bottom"><span>© {new Date().getFullYear()} MILLION WARISO. {t.footer.copyright}</span><div className="footer-meta"><span>{t.footer.made}</span><LanguagePicker compact /></div></div></Reveal></footer>;
 }
 
 const chatLanguages = [
