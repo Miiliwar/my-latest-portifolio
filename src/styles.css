@@ -171,8 +171,11 @@ html[dir="rtl"] .site-header { transform: translateX(50%); }
 .skill-index { margin-top: 4px; color: var(--green); font-family: var(--font-display); font-size: 11px; }
 .skill-heading h3 { margin: 0; font-family: var(--font-display); font-size: 19px; font-weight: 500; letter-spacing: -.03em; }
 .skill-heading p { margin: 4px 0 0; color: #7b7b84; font-size: 13px; }
-.skill-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
-.skill-tag { display: inline-flex; align-items: center; padding: 6px 11px; border: 1px solid rgba(255,255,255,.1); border-radius: 5px; background: rgba(255,255,255,.025); color: #c4c4ca; font-size: 12px; line-height: 1.3; }
+.skill-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.skill-tag { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid rgba(255,255,255,.1); border-radius: 7px; background: rgba(255,255,255,.025); color: #d4d4d8; font-size: 12px; line-height: 1.3; }
+.skill-tag-icon { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; transition: transform .22s cubic-bezier(.22,1,.36,1); }
+.skill-tag-icon svg { width: 15px; height: 15px; display: block; }
+.skill-tag:hover .skill-tag-icon { transform: scale(1.12); }
 .skill-arrow { justify-self: end; color: #696971; transition: color .2s,transform .2s; }
 .skill-arrow svg { width: 15px; height: 15px; }
 .skill-row:hover .skill-arrow { transform: translate(2px,-2px); color: var(--mint); }
@@ -548,7 +551,9 @@ html[dir="rtl"] .chat-composer input { text-align: start; }
   .skill-arrow { grid-column: 2; grid-row: 1; }
   .skill-heading h3 { font-size: 17px; }
   .skill-heading p { font-size: 12px; }
-  .skill-tag { padding: 5px 9px; font-size: 11px; }
+  .skill-tag { gap: 6px; padding: 5px 10px; font-size: 11px; }
+  .skill-tag-icon { width: 14px; height: 14px; }
+  .skill-tag-icon svg { width: 13px; height: 13px; }
   .skill-footnote { align-items: flex-start; font-size: 11.5px; }
   .journey-head { grid-template-columns: 1fr; gap: 20px; margin-bottom: 24px; }
   .course-card { width: 100%; padding: 15px; }

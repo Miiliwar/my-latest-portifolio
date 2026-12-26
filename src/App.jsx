@@ -5,6 +5,7 @@ import { filterProjects } from './data/filterProjects.js';
 import { defaultHeroPortraitUrl, getEffectiveHeroPortraitUrl } from './data/heroPortrait.js';
 import AdminDashboard from './AdminDashboard.jsx';
 import RotatingHeroHeadline from './RotatingHeroHeadline.jsx';
+import SkillIcon from './components/SkillIcon.jsx';
 
 const sectionIds = ['home', 'about', 'skills', 'journey', 'experience', 'projects', 'contact'];
 const navKeys = ['home', 'about', 'skills', 'journey', 'experience', 'projects', 'contact'];
@@ -215,7 +216,7 @@ function Skills({ skillsData }) {
   const { language, t } = useLanguage();
   return <section className="section-wrap section-skills" id="skills">
     <div className="skills-heading"><Reveal><SectionHeading eyebrow={t.skills.eyebrow} title={t.skills.title} intro={t.skills.intro} /></Reveal></div>
-    <div className="skill-list">{skillsData.map((group, index) => <Reveal key={group.id} delay={index * 55}><article className="skill-row"><div className="skill-heading"><span className="skill-index">{String(index + 1).padStart(2, '0')}</span><div><h3>{(language === 'en' && group.name) || t.skills.groups[group.id] || group.name || group.id}</h3><p>{(language === 'en' && group.description) || t.skills.descriptors[group.id] || group.description || ''}</p></div></div><div className="skill-tags">{group.items.map((item) => <span key={item} className="skill-tag">{item}</span>)}</div><span className="skill-arrow" aria-hidden="true"><ArrowIcon diagonal /></span></article></Reveal>)}</div>
+    <div className="skill-list">{skillsData.map((group, index) => <Reveal key={group.id} delay={index * 55}><article className="skill-row"><div className="skill-heading"><span className="skill-index">{String(index + 1).padStart(2, '0')}</span><div><h3>{(language === 'en' && group.name) || t.skills.groups[group.id] || group.name || group.id}</h3><p>{(language === 'en' && group.description) || t.skills.descriptors[group.id] || group.description || ''}</p></div></div><div className="skill-tags">{group.items.map((item) => <span key={item} className="skill-tag"><SkillIcon name={item} /><span>{item}</span></span>)}</div><span className="skill-arrow" aria-hidden="true"><ArrowIcon diagonal /></span></article></Reveal>)}</div>
     <Reveal delay={120}><p className="skill-footnote"><span className="tiny-pulse" />{t.skills.note}</p></Reveal>
   </section>;
 }
@@ -311,7 +312,7 @@ function ProjectDialog({ project, onClose, total = 7 }) {
       <ProjectCoverVisual project={project} indexLabel={`${project.number} / ${String(total).padStart(2, '0')}`} categoryLabel={t.projects.filters[project.category]} isDialog />
     </div>
     <h2>{project.name}</h2><p className="dialog-description">{title}</p>
-    <h3 className="dialog-label">{t.projects.technologies}</h3><div className="skill-tags dialog-tags">{project.tags.map((tag) => <span className="skill-tag" key={tag}>{tag}</span>)}</div>
+    <h3 className="dialog-label">{t.projects.technologies}</h3><div className="skill-tags dialog-tags">{project.tags.map((tag) => <span className="skill-tag" key={tag}><SkillIcon name={tag} /><span>{tag}</span></span>)}</div>
     {project.demo ? <a className="button button--primary dialog-action" href={project.demo} target="_blank" rel="noreferrer" onClick={() => trackAnalytics('demo', project.id)}>{t.projects.open}<ArrowIcon diagonal /></a> : <p className="dialog-no-demo">{t.projects.noDemo}</p>}
   </dialog>;
 }
